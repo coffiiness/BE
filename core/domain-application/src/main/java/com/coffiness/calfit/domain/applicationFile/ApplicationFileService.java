@@ -17,6 +17,7 @@ import com.coffiness.calfit.storage.db.core.member.MemberEntity;
 import com.coffiness.calfit.storage.db.core.member.MemberRepository;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
+import com.coffiness.calfit.support.security.PublicApplicationAccessPolicy;
 import com.coffiness.calfit.support.security.jwt.SecurityUser;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -48,6 +49,7 @@ public class ApplicationFileService {
   private final MemberRepository memberRepository;
   private final S3Presigner presigner; // presigner URL 제공
   private final S3Client s3Client; // s3에 업로드 검증
+  private final PublicApplicationAccessPolicy publicApplicationAccessPolicy;
 
   @Value("${s3.applicant-bucket}")
   private String bucket;
@@ -211,6 +213,13 @@ public class ApplicationFileService {
   }
 
   private void ensureTenantFromApplication(Long applicationId) {
+    if (applicationId == null) {
+      throw new CoreException(ErrorType.VALIDATION_ERROR);
+    }
+    publicApplicationAccessPolicy.requireApplicantAccess(
+        applicationRepository
+            .findRecruitmentTenantIdById(applicationId)
+            .orElseThrow(() -> new CoreException(ErrorType.NOT_FOUND)));
     ensureTenant(
         applicationId,
         id ->
@@ -220,6 +229,13 @@ public class ApplicationFileService {
   }
 
   private void ensureTenantFromFile(Long fileId) {
+    if (fileId == null) {
+      throw new CoreException(ErrorType.VALIDATION_ERROR);
+    }
+    publicApplicationAccessPolicy.requireApplicantAccess(
+        applicationFileRepository
+            .findRecruitmentTenantIdById(fileId)
+            .orElseThrow(() -> new CoreException(ErrorType.NOT_FOUND)));
     ensureTenant(
         fileId,
         id ->
@@ -234,6 +250,7 @@ public class ApplicationFileService {
     }
 
     String tenantId = resolver.apply(resourceId);
+    publicApplicationAccessPolicy.requireApplicantAccess(tenantId);
     String currentTenantId = TenantContext.getTenantId();
     if (currentTenantId == null
         || currentTenantId.isBlank()

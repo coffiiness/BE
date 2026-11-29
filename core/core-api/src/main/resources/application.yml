@@ -63,6 +63,8 @@ jwt:
 
 # 이메일 설정
 app:
+  public-application:
+    additional-blocked-workspace-ids: ${APP_PUBLIC_APPLICATION_ADDITIONAL_BLOCKED_WORKSPACE_IDS:}
   time-zone: ${APP_TIME_ZONE:Asia/Seoul}
   email:
     enabled: ${APP_EMAIL_ENABLED:true}

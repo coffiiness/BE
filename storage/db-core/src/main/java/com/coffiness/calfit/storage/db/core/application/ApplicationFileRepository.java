@@ -20,6 +20,14 @@ public interface ApplicationFileRepository extends JpaRepository<ApplicationFile
       nativeQuery = true)
   Optional<String> findTenantIdById(@Param("fileId") Long fileId);
 
+  @Query(
+      value =
+          "SELECT r.tenant_id FROM application_files f"
+              + " JOIN applications a ON a.id=f.application_id JOIN recruitments r ON r.id=a.recruitment_id"
+              + " WHERE f.id=:fileId AND f.status='ACTIVE' AND a.status='ACTIVE' AND r.status='ACTIVE'",
+      nativeQuery = true)
+  Optional<String> findRecruitmentTenantIdById(@Param("fileId") Long fileId);
+
   List<ApplicationFileEntity> findByApplicationIdAndStatusAndUploadStatus(
       Long applicationId, EntityStatus status, UploadStatus uploadStatus);
 }

@@ -74,6 +74,8 @@ services:
       SERVER_TOMCAT_THREADS_MAX: ${TOMCAT_THREADS_MAX:-100}
       SERVER_TOMCAT_THREADS_MINSPARE: ${TOMCAT_THREADS_MIN_SPARE:-10}
       APP_TIME_ZONE: Asia/Seoul
+      # Optional additions only; the designated demo UUID is always blocked in code.
+      APP_PUBLIC_APPLICATION_ADDITIONAL_BLOCKED_WORKSPACE_IDS: ${APP_PUBLIC_APPLICATION_ADDITIONAL_BLOCKED_WORKSPACE_IDS:-}
       TZ: Asia/Seoul
       # Keep management endpoints off the API port forwarded by the tunnel.
       MANAGEMENT_SERVER_PORT: "8081"

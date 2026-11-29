@@ -1,0 +1,93 @@
+{
+  "검증일": "2026-11-29T03:09:40.2168182+09:00",
+  "branch": "feat/demo-workspace-access-policy",
+  "base": "7c55f73ad55324b2424895f37ae166c144774114",
+  "origin_main": "615c4bfc9f4da5747dc09006ccd8cece2e5d403d",
+  "uncommitted": true,
+  "environment": "Local Docker Linux/amd64 native build volume; network none; H2; synthetic credentials only",
+  "source_snapshot_sha256": "8634E7002F7F3E4B2C950141AC4DC8A7906A40E0EFD9821A3067FD9A0AC24337",
+  "tested_source_identical_files": 761,
+  "runtime": "Eclipse Adoptium 17.0.21.1+2 / Gradle 8.14.3",
+  "gate": "check qualityCheck; no task exclusions or lowered thresholds",
+  "result": {
+    "tests": 658.0,
+    "failures": 0.0,
+    "errors": 0.0,
+    "skipped": 12.0,
+    "new_tests": 20
+  },
+  "new_test_suites": [
+    {
+      "name": "com.coffiness.calfit.api.regression.PublicApplicationAccessRegressionTest",
+      "kind": "test",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.coffiness.calfit.support.security.PublicApplicationAccessPolicyTest",
+      "kind": "test",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "suites_by_kind": [
+    {
+      "kind": "restDocsTest",
+      "tests": 92.0,
+      "failures": 0.0,
+      "errors": 0.0,
+      "skipped": 0.0
+    },
+    {
+      "kind": "test",
+      "tests": 566.0,
+      "failures": 0.0,
+      "errors": 0.0,
+      "skipped": 12.0
+    }
+  ],
+  "coverage": {
+    "LINE": {
+      "covered": 7452,
+      "missed": 2182,
+      "total": 9634,
+      "percent": 77.3510483704
+    },
+    "BRANCH": {
+      "covered": 1494,
+      "missed": 1430,
+      "total": 2924,
+      "percent": 51.0943912449
+    },
+    "INSTRUCTION": {
+      "covered": 31518,
+      "missed": 9714,
+      "total": 41232,
+      "percent": 76.440628638
+    }
+  },
+  "spotbugs": {
+    "passed": true,
+    "total": 253,
+    "known": 253,
+    "new": 0,
+    "high": 0,
+    "escalated": 0,
+    "resolved": 2
+  },
+  "quality_self_test": {
+    "passed": true,
+    "cases": 14
+  },
+  "compose_config": "passed with synthetic values; empty and additional UUID settings",
+  "quality_baseline_sha256": "58B418B99F60EA73B2703721850AC7AA78902D7F204ADD8D90CC92762974CF46",
+  "production_access": false,
+  "deployment": false,
+  "schema_change": false,
+  "generator_change": false,
+  "commit_push_pr": false
+}
