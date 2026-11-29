@@ -1,0 +1,128 @@
+{
+  "검증일": "2026-11-29 Asia/Seoul",
+  "통합_및_회귀": {
+    "테스트_수": 25,
+    "실패": 0,
+    "오류": 0,
+    "건너뜀": 0,
+    "성공": true,
+    "MySQL": "8.4.13",
+    "DB": "calfit_demo_test",
+    "운영_접속": false,
+    "대시보드": {
+      "진행중_공고": 6,
+      "신규_지원서_30일": 71,
+      "현재주_면접": 6,
+      "미래_확정면접": 12,
+      "공지사항": 10,
+      "대표HR_현재월_일정": 23,
+      "단계별_지원서": [
+        {
+          "stage_type": "OFFER",
+          "n": 19
+        },
+        {
+          "stage_type": "PASS",
+          "n": 19
+        },
+        {
+          "stage_type": "INTERVIEW",
+          "n": 44
+        },
+        {
+          "stage_type": "FAIL",
+          "n": 13
+        },
+        {
+          "stage_type": "DOCUMENT",
+          "n": 25
+        }
+      ]
+    },
+    "생성_수량": {
+      "announcement_boards": 10,
+      "applicants": 100,
+      "application_process_histories": 439,
+      "application_templates": 4,
+      "applications": 120,
+      "automation_rules": 5,
+      "interview_responses": 60,
+      "interview_schedule_applicants": 30,
+      "interview_schedule_histories": 48,
+      "interview_schedule_interviewers": 60,
+      "interview_schedules": 30,
+      "meeting_room_histories": 35,
+      "meeting_room_reservations": 30,
+      "meeting_rooms": 5,
+      "notifications": 50,
+      "recruitment_histories": 20,
+      "recruitment_interviewers": 20,
+      "recruitment_reference_teams": 10,
+      "recruitment_stages": 70,
+      "recruitments": 10,
+      "schedule": 110,
+      "schedule_attendees": 84,
+      "subscriptions": 1,
+      "user_groups": 5,
+      "users": 20,
+      "workspace_members": 20,
+      "workspaces": 1
+    }
+  },
+  "전체_테스트_초": 30.742,
+  "기존_테스트": 14,
+  "추가_회귀": 11,
+  "ARM64_helper": {
+    "성공": true,
+    "실행환경": "Linux/aarch64",
+    "Python": "3.11.18",
+    "MySQL": "8.4.13",
+    "DB": "calfit_demo_test",
+    "네트워크": "container:calfit-demo-mysql8413; loopback 3306",
+    "운영_접속": false,
+    "생성_수량": {
+      "announcement_boards": 10,
+      "applicants": 100,
+      "application_process_histories": 439,
+      "application_templates": 4,
+      "applications": 120,
+      "automation_rules": 5,
+      "interview_responses": 60,
+      "interview_schedule_applicants": 30,
+      "interview_schedule_histories": 48,
+      "interview_schedule_interviewers": 60,
+      "interview_schedules": 30,
+      "meeting_room_histories": 35,
+      "meeting_room_reservations": 30,
+      "meeting_rooms": 5,
+      "notifications": 50,
+      "recruitment_histories": 20,
+      "recruitment_interviewers": 20,
+      "recruitment_reference_teams": 10,
+      "recruitment_stages": 70,
+      "recruitments": 10,
+      "schedule": 110,
+      "schedule_attendees": 84,
+      "subscriptions": 1,
+      "user_groups": 5,
+      "users": 20,
+      "workspace_members": 20,
+      "workspaces": 1
+    },
+    "삭제_수량": 1397,
+    "기존_행_지문_보존": true,
+    "검증": {
+      "논리_참조": "통과",
+      "활성_멤버십": 20,
+      "회의실_충돌": 0,
+      "참석자_충돌": 0,
+      "외부_실행_대기행": 0
+    },
+    "as_of": "2026-11-29T01:36:45.861323+09:00"
+  },
+  "기존_계획_동일성": "revision 1 nodes SHA256 일치: 2026-11-28, 2026-11-29, 2028-02-29",
+  "운영_접속": false,
+  "BE_FE_변경": false,
+  "배포": false,
+  "commit_push_PR": false
+}

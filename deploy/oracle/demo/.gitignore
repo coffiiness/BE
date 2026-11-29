@@ -1,0 +1,10 @@
+.state/
+__pycache__/
+*.pyc
+.venv/
+test-results.local.json
+# 내부 보안 검증 자료는 저장소 밖에서 보관한다. 실수로 복사해도 추가하지 않는다.
+/api-check/
+/API-COMPATIBILITY.md
+/PUBLIC-APPLICATION-ACCESS-PROPOSAL.md
+/ENVIRONMENT-COMPARISON.md
