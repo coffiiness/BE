@@ -48,9 +48,11 @@ public class ApplicantPortalController {
     if (workspaceId == null || workspaceId.isBlank()) {
       throw new CoreException(ErrorType.VALIDATION_ERROR);
     }
-    if (workspaceRepository.findByWorkspaceId(workspaceId).isEmpty()) {
-      throw new CoreException(ErrorType.NOT_FOUND);
-    }
-    TenantContext.setTenantId(workspaceId);
+    String canonical =
+        workspaceRepository
+            .findByWorkspaceId(workspaceId)
+            .orElseThrow(() -> new CoreException(ErrorType.NOT_FOUND))
+            .getWorkspaceId();
+    TenantContext.setTenantId(canonical);
   }
 }

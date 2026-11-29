@@ -21,6 +21,14 @@ public interface ApplicationRepository extends JpaRepository<ApplicationEntity, 
       nativeQuery = true)
   Optional<String> findTenantIdById(@Param("applicationId") Long applicationId);
 
+  // Native ownership lookup deliberately precedes tenant-scoped ORM reads in public uploads.
+  @Query(
+      value =
+          "SELECT r.tenant_id FROM applications a JOIN recruitments r ON r.id=a.recruitment_id"
+              + " WHERE a.id=:applicationId AND a.status='ACTIVE' AND r.status='ACTIVE'",
+      nativeQuery = true)
+  Optional<String> findRecruitmentTenantIdById(@Param("applicationId") Long applicationId);
+
   List<ApplicationEntity> findByRecruitmentIdAndStatus(Long recruitmentId, EntityStatus status);
 
   // 현재 tenant 기준으로 채용 공고의 활성 지원자 수를 카운팅

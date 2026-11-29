@@ -1,4 +1,5 @@
 dependencies {
+    implementation project(':support:error')
     api 'org.springframework.boot:spring-boot-starter-security'
     api 'org.springframework.boot:spring-boot-starter-web'
     api "io.jsonwebtoken:jjwt-api:${jjwtVersion}"

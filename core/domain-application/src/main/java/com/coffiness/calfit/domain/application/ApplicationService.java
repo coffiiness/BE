@@ -29,6 +29,8 @@ import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentStageReposito
 import com.coffiness.calfit.storage.db.core.template.ApplicationTemplateRepository;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
+import com.coffiness.calfit.support.security.PublicApplicationAccessPolicy;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
@@ -58,6 +60,7 @@ public class ApplicationService {
   private final AutomationEventRepository automationEventRepository;
   private final AutomationEventExecutor automationEventExecutor;
   private final ObjectMapper objectMapper;
+  private final PublicApplicationAccessPolicy publicApplicationAccessPolicy;
 
   @Transactional
   public Long create(ApplicationCreateRequest request, Long requesterUserId) {
@@ -350,7 +353,7 @@ public class ApplicationService {
       }
 
       return parsedNode;
-    } catch (Exception exception) {
+    } catch (JsonProcessingException exception) {
       return null;
     }
   }
@@ -498,12 +501,6 @@ public class ApplicationService {
   }
 
   private void ensureTenantFromRecruitment(Long recruitmentId) {
-    String currentTenantId = TenantContext.getTenantId();
-    if (currentTenantId != null
-        && !currentTenantId.isBlank()
-        && !DEFAULT_TENANT.equals(currentTenantId)) {
-      return;
-    }
     if (recruitmentId == null) {
       throw new CoreException(ErrorType.VALIDATION_ERROR);
     }
@@ -511,6 +508,14 @@ public class ApplicationService {
         recruitmentRepository
             .findTenantIdById(recruitmentId)
             .orElseThrow(() -> new CoreException(ErrorType.NOT_FOUND));
+    // Always check the actual recruitment, even when a caller already set TenantContext.
+    publicApplicationAccessPolicy.requireApplicantAccess(tenantId);
+    String currentTenantId = TenantContext.getTenantId();
+    if (currentTenantId != null
+        && !currentTenantId.isBlank()
+        && !DEFAULT_TENANT.equals(currentTenantId)) {
+      return;
+    }
     TenantContext.setTenantId(tenantId);
   }
 }

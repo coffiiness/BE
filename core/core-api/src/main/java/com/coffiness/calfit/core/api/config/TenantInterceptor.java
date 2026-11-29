@@ -30,10 +30,19 @@ public class TenantInterceptor implements HandlerInterceptor {
     String requested = request.getHeader("X-Tenant-ID");
     String path = request.getRequestURI();
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    // Applicant and employee IDs are in different tables and may overlap. An old applicant
+    // token must never reach an employee API by spoofing an employee's tenant header.
+    if (authentication != null
+        && authentication.getPrincipal() instanceof SecurityUser applicant
+        && "APPLICANT".equalsIgnoreCase(applicant.role())
+        && !isPublicFlow(path, request.getMethod())
+        && !isApplicantWriteFlow(path, request.getMethod())) {
+      throw new CoreException(ErrorType.UNAUTHORIZED);
+    }
     if (authentication == null
         || !(authentication.getPrincipal() instanceof SecurityUser user)
         || "ADMIN".equals(user.role())
-        || "APPLICANT".equals(user.role())
+        || "APPLICANT".equalsIgnoreCase(user.role())
         || isPublicFlow(path, request.getMethod())) {
       TenantContext.setTenantId(hasText(requested) ? requested : DEFAULT_TENANT);
       return true;
@@ -82,6 +91,13 @@ public class TenantInterceptor implements HandlerInterceptor {
 
   private boolean hasText(String value) {
     return value != null && !value.isBlank();
+  }
+
+  private boolean isApplicantWriteFlow(String path, String method) {
+    return "POST".equals(method)
+        && (path.equals("/api/v1/applications")
+            || path.equals("/api/v1/application-files/presign-upload")
+            || path.equals("/api/v1/application-files/complete"));
   }
 
   @Override

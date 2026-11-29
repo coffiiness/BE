@@ -17,7 +17,9 @@ import com.coffiness.calfit.storage.db.core.template.ApplicationTemplateEntity;
 import com.coffiness.calfit.storage.db.core.template.ApplicationTemplateRepository;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
+import com.coffiness.calfit.support.security.PublicApplicationAccessPolicy;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -30,6 +32,7 @@ public class CareerFacade {
   private final RecruitmentRepository recruitmentRepository;
   private final RecruitmentStageRepository recruitmentStageRepository;
   private final ApplicationTemplateRepository applicationTemplateRepository;
+  private final PublicApplicationAccessPolicy publicApplicationAccessPolicy;
 
   public List<CareerCompnayResponse> getCompanies(String search) {
     Map<String, Long> countMap = recruitmentReader.countOpenRecruitmentsByTenant();
@@ -40,12 +43,13 @@ public class CareerFacade {
     List<Workspace> workspaces = workspaceReader.getAllWorkspaces();
 
     return workspaces.stream()
+        .filter(ws -> publicApplicationAccessPolicy.isPublicAccessAllowed(ws.workspaceId()))
         .filter(ws -> countMap.containsKey(ws.workspaceId()))
         .filter(
             ws ->
                 search == null
                     || search.isBlank()
-                    || ws.name().toLowerCase().contains(search.toLowerCase()))
+                    || ws.name().toLowerCase(Locale.ROOT).contains(search.toLowerCase(Locale.ROOT)))
         .map(
             ws ->
                 new CareerCompnayResponse(
@@ -57,17 +61,27 @@ public class CareerFacade {
   }
 
   public List<CareerRecruitmentResponse> getRecruitments(String workspaceId, String search) {
+    String canonical = publicWorkspaceId(workspaceId);
     List<OpenRecruitmentInfo> recruitments;
     if (search == null || search.isBlank()) {
-      recruitments = recruitmentReader.readOpenByTenantId(workspaceId);
+      recruitments = recruitmentReader.readOpenByTenantId(canonical);
     } else {
-      recruitments = recruitmentReader.readOpenByTenantIdAndSearch(workspaceId, search);
+      recruitments = recruitmentReader.readOpenByTenantIdAndSearch(canonical, search);
     }
     return recruitments.stream().map(CareerRecruitmentResponse::from).toList();
   }
 
   public CareerApplyFormResponse getApplyForm(String workspaceId, Long recruitmentId) {
-    TenantContext.setTenantId(workspaceId);
+    String actualTenant =
+        recruitmentRepository
+            .findTenantIdById(recruitmentId)
+            .orElseThrow(() -> new CoreException(ErrorType.NOT_FOUND));
+    publicApplicationAccessPolicy.requirePublicAccess(actualTenant);
+    String canonical = publicWorkspaceId(workspaceId);
+    if (!canonical.equals(actualTenant)) {
+      throw new CoreException(ErrorType.NOT_FOUND);
+    }
+    TenantContext.setTenantId(actualTenant);
     try {
       RecruitmentEntity recruitment =
           recruitmentRepository
@@ -96,5 +110,14 @@ public class CareerFacade {
     } finally {
       TenantContext.clear();
     }
+  }
+
+  private String publicWorkspaceId(String workspaceId) {
+    Workspace workspace = workspaceReader.getWorkspace(workspaceId);
+    if (workspace == null) {
+      throw new CoreException(ErrorType.NOT_FOUND);
+    }
+    publicApplicationAccessPolicy.requirePublicAccess(workspace.workspaceId());
+    return workspace.workspaceId();
   }
 }
