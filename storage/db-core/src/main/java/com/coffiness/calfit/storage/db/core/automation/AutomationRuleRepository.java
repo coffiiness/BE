@@ -30,4 +30,14 @@ public interface AutomationRuleRepository extends JpaRepository<AutomationRuleEn
       "SELECT COUNT(DISTINCT e.recruitmentId) FROM AutomationRuleEntity e"
           + " WHERE e.status = :status")
   long countDistinctRecruitmentIdByStatus(@Param("status") EntityStatus status);
+
+  long countByTenantIdAndRecruitmentIdInAndStatus(
+      String tenantId, List<Long> ids, EntityStatus status);
+
+  @Query(
+      "SELECT COUNT(DISTINCT e.recruitmentId) FROM AutomationRuleEntity e WHERE e.tenantId=:tenantId AND e.recruitmentId IN :ids AND e.status=:status")
+  long countRecruitmentsInScope(
+      @Param("tenantId") String tenantId,
+      @Param("ids") List<Long> ids,
+      @Param("status") EntityStatus status);
 }

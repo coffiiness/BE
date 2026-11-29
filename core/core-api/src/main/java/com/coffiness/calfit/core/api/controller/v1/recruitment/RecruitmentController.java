@@ -41,8 +41,7 @@ public class RecruitmentController {
       @AuthenticationPrincipal SecurityUser user,
       @Valid @RequestBody RecruitmentCreateRequest request) {
 
-    long userId = user.userId();
-    Long recruitmentId = recruitmentFacade.createRecruitment(userId, request);
+    Long recruitmentId = recruitmentFacade.createRecruitment(user, request);
 
     return ApiResponse.success(recruitmentId);
   }
@@ -53,10 +52,9 @@ public class RecruitmentController {
       @RequestParam(required = false) RecruitmentStatus recruitmentStatus,
       @PageableDefault(size = 50, sort = "createdAt", direction = Sort.Direction.DESC)
           Pageable pageable) {
-    long userId = user.userId();
 
     List<RecruitmentListInfo> infos =
-        recruitmentFacade.getRecruitmentList(userId, recruitmentStatus, pageable);
+        recruitmentFacade.getRecruitmentList(user, recruitmentStatus, pageable);
 
     List<RecruitmentListResponse> response =
         infos.stream().map(RecruitmentListResponse::from).toList();
@@ -67,9 +65,8 @@ public class RecruitmentController {
   @GetMapping("/api/v1/recruitments/{recruitmentId}")
   public ApiResponse<RecruitmentDetailResponse> getRecruitmentDetail(
       @AuthenticationPrincipal SecurityUser user, @PathVariable Long recruitmentId) {
-    long userId = user.userId();
 
-    RecruitmentDetailInfo info = recruitmentFacade.getRecruitmentDetail(userId, recruitmentId);
+    RecruitmentDetailInfo info = recruitmentFacade.getRecruitmentDetail(user, recruitmentId);
 
     return ApiResponse.success(RecruitmentDetailResponse.from(info));
   }
@@ -79,10 +76,9 @@ public class RecruitmentController {
       @AuthenticationPrincipal SecurityUser user,
       @PathVariable Long recruitmentId,
       @RequestParam String yearMonth) {
-    long userId = user.userId();
 
     List<InterviewScheduleCalendarItem> items =
-        recruitmentFacade.getInterviewSchedule(userId, recruitmentId, yearMonth);
+        recruitmentFacade.getInterviewSchedule(user, recruitmentId, yearMonth);
 
     List<InterviewScheduleResponse> response =
         items.stream().map(InterviewScheduleResponse::from).toList();
@@ -95,10 +91,9 @@ public class RecruitmentController {
   public ApiResponse<List<WeeklyInterviewScheduleResponse>> getWeeklyInterviewSchedules(
       @AuthenticationPrincipal SecurityUser user,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-    long userId = user.userId();
 
     List<WeeklyInterviewScheduleItem> items =
-        recruitmentFacade.getWeeklyInterviewSchedules(userId, date);
+        recruitmentFacade.getWeeklyInterviewSchedules(user, date);
 
     List<WeeklyInterviewScheduleResponse> response =
         items.stream().map(WeeklyInterviewScheduleResponse::from).toList();
@@ -111,9 +106,7 @@ public class RecruitmentController {
       @AuthenticationPrincipal SecurityUser user,
       @PathVariable Long recruitmentId,
       @Valid @RequestBody RecruitmentUpdateRequest request) {
-    long userId = user.userId();
-    RecruitmentDetailInfo info =
-        recruitmentFacade.updateRecruitment(userId, recruitmentId, request);
+    RecruitmentDetailInfo info = recruitmentFacade.updateRecruitment(user, recruitmentId, request);
 
     return ApiResponse.success(RecruitmentDetailResponse.from(info));
   }
@@ -124,9 +117,8 @@ public class RecruitmentController {
       @AuthenticationPrincipal SecurityUser user,
       @PathVariable Long recruitmentId,
       @Valid @RequestBody RecruitmentInterviewersUpdateRequest request) {
-    long userId = user.userId();
     RecruitmentDetailInfo info =
-        recruitmentFacade.updateRecruitmentInterviewers(userId, recruitmentId, request);
+        recruitmentFacade.updateRecruitmentInterviewers(user, recruitmentId, request);
 
     return ApiResponse.success(RecruitmentDetailResponse.from(info));
   }
@@ -135,8 +127,7 @@ public class RecruitmentController {
   @PatchMapping("/api/v1/recruitments/{recruitmentId}/publish")
   public ApiResponse<RecruitmentDetailResponse> publishRecruitment(
       @AuthenticationPrincipal SecurityUser user, @PathVariable Long recruitmentId) {
-    long userId = user.userId();
-    RecruitmentDetailInfo info = recruitmentFacade.publishRecruitment(userId, recruitmentId);
+    RecruitmentDetailInfo info = recruitmentFacade.publishRecruitment(user, recruitmentId);
 
     return ApiResponse.success(RecruitmentDetailResponse.from(info));
   }
@@ -144,8 +135,7 @@ public class RecruitmentController {
   @DeleteMapping("/api/v1/recruitments/{recruitmentId}")
   public ApiResponse<Long> deleteRecruitment(
       @AuthenticationPrincipal SecurityUser user, @PathVariable Long recruitmentId) {
-    long userId = user.userId();
-    recruitmentFacade.deleteRecruitment(userId, recruitmentId);
+    recruitmentFacade.deleteRecruitment(user, recruitmentId);
 
     return ApiResponse.success(recruitmentId);
   }

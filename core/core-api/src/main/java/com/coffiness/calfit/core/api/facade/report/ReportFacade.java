@@ -1,6 +1,8 @@
 package com.coffiness.calfit.core.api.facade.report;
 
 import com.coffiness.calfit.core.enums.*;
+import com.coffiness.calfit.domain.recruitment.RecruitmentAccessPolicy;
+import com.coffiness.calfit.domain.recruitment.RecruitmentAccessPolicy.Scope;
 import com.coffiness.calfit.storage.db.core.application.ApplicationRepository;
 import com.coffiness.calfit.storage.db.core.automation.AutomationEventRepository;
 import com.coffiness.calfit.storage.db.core.automation.AutomationRuleRepository;
@@ -11,6 +13,7 @@ import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentEntity;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentRepository;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentStageEntity;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentStageRepository;
+import com.coffiness.calfit.support.security.jwt.SecurityUser;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
@@ -26,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReportFacade {
 
   private final ApplicationRepository applicationRepository;
+  private final RecruitmentAccessPolicy recruitmentAccessPolicy;
   private final RecruitmentRepository recruitmentRepository;
   private final RecruitmentStageRepository recruitmentStageRepository;
   private final InterviewScheduleRepository interviewScheduleRepository;
@@ -33,11 +37,19 @@ public class ReportFacade {
   private final AutomationEventRepository automationEventRepository;
   private final AutomationRuleRepository automationRuleRepository;
 
-  public KpiResult getKpi() {
-    long totalApplicants = applicationRepository.countByStatus(EntityStatus.ACTIVE);
+  public KpiResult getKpi(SecurityUser actor) {
+    Scope scope = recruitmentAccessPolicy.scope(actor);
+    List<Long> visibleIds =
+        scope.hr() ? List.of() : recruitmentAccessPolicy.readableRecruitmentIds(scope);
+    long totalApplicants =
+        scope.hr()
+            ? applicationRepository.countByStatus(EntityStatus.ACTIVE)
+            : visibleIds.isEmpty()
+                ? 0
+                : applicationRepository.countByTenantIdAndRecruitmentIdInAndStatus(
+                    scope.tenantId(), visibleIds, EntityStatus.ACTIVE);
 
-    List<Object[]> processIdCounts =
-        applicationRepository.countGroupByRecruitmentProcessId(EntityStatus.ACTIVE);
+    List<Object[]> processIdCounts = processCounts(scope, visibleIds);
 
     Map<Long, RecruitmentStageType> processIdToType = buildProcessIdToTypeMap();
 
@@ -53,9 +65,14 @@ public class ReportFacade {
 
     long inProgressCount = totalApplicants - passCount - failCount;
     long activeRecruitments =
-        recruitmentRepository.countByRecruitmentStatusAndStatus(
-            RecruitmentStatus.OPEN, EntityStatus.ACTIVE);
-    long totalRecruitments = recruitmentRepository.countByStatus(EntityStatus.ACTIVE);
+        scope.hr()
+            ? recruitmentRepository.countByRecruitmentStatusAndStatus(
+                RecruitmentStatus.OPEN, EntityStatus.ACTIVE)
+            : visibleRecruitments(scope, visibleIds).stream()
+                .filter(r -> r.getRecruitmentStatus() == RecruitmentStatus.OPEN)
+                .count();
+    long totalRecruitments =
+        scope.hr() ? recruitmentRepository.countByStatus(EntityStatus.ACTIVE) : visibleIds.size();
     double conversionRate =
         totalApplicants > 0 ? Math.round((double) passCount / totalApplicants * 1000) / 10.0 : 0.0;
 
@@ -69,9 +86,11 @@ public class ReportFacade {
         conversionRate);
   }
 
-  public PipelineResult getPipeline(int months) {
-    List<Object[]> processIdCounts =
-        applicationRepository.countGroupByRecruitmentProcessId(EntityStatus.ACTIVE);
+  public PipelineResult getPipeline(int months, SecurityUser actor) {
+    Scope scope = recruitmentAccessPolicy.scope(actor);
+    List<Long> visibleIds =
+        scope.hr() ? List.of() : recruitmentAccessPolicy.readableRecruitmentIds(scope);
+    List<Object[]> processIdCounts = processCounts(scope, visibleIds);
 
     Map<Long, RecruitmentStageType> processIdToType = buildProcessIdToTypeMap();
 
@@ -104,7 +123,13 @@ public class ReportFacade {
             .withMinute(0)
             .withSecond(0)
             .withNano(0);
-    List<Object[]> monthCounts = applicationRepository.countGroupByMonth(EntityStatus.ACTIVE, from);
+    List<Object[]> monthCounts =
+        scope.hr()
+            ? applicationRepository.countGroupByMonth(EntityStatus.ACTIVE, from)
+            : visibleIds.isEmpty()
+                ? List.of()
+                : applicationRepository.countMonthsInRecruitments(
+                    scope.tenantId(), visibleIds, EntityStatus.ACTIVE, from);
 
     Map<String, Long> monthCountMap = new LinkedHashMap<>();
     for (Object[] row : monthCounts) {
@@ -125,20 +150,26 @@ public class ReportFacade {
     return new PipelineResult(stageDistribution, monthlyTrend);
   }
 
-  public List<RecruitmentPerformanceItem> getRecruitmentPerformance() {
-    List<RecruitmentEntity> recruitments =
-        recruitmentRepository.findByStatusOrderByCreatedAtDesc(EntityStatus.ACTIVE);
+  public List<RecruitmentPerformanceItem> getRecruitmentPerformance(SecurityUser actor) {
+    Scope scope = recruitmentAccessPolicy.scope(actor);
+    List<Long> visibleIds =
+        scope.hr() ? List.of() : recruitmentAccessPolicy.readableRecruitmentIds(scope);
+    List<RecruitmentEntity> recruitments = visibleRecruitments(scope, visibleIds);
 
     if (recruitments.isEmpty()) return List.of();
 
     List<Object[]> recruitmentIdCounts =
-        applicationRepository.countGroupByRecruitmentId(EntityStatus.ACTIVE);
+        scope.hr()
+            ? applicationRepository.countGroupByRecruitmentId(EntityStatus.ACTIVE)
+            : visibleIds.isEmpty()
+                ? List.of()
+                : applicationRepository.countApplicationsInRecruitments(
+                    scope.tenantId(), visibleIds, EntityStatus.ACTIVE);
     Map<Long, Long> applicantCountMap =
         recruitmentIdCounts.stream()
             .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
 
-    List<Object[]> processIdCounts =
-        applicationRepository.countGroupByRecruitmentProcessId(EntityStatus.ACTIVE);
+    List<Object[]> processIdCounts = processCounts(scope, visibleIds);
     Map<Long, RecruitmentStageType> processIdToType = buildProcessIdToTypeMap();
 
     List<Long> recruitmentIds = recruitments.stream().map(RecruitmentEntity::getId).toList();
@@ -176,6 +207,24 @@ public class ReportFacade {
         .toList();
   }
 
+  private List<Object[]> processCounts(Scope scope, List<Long> visibleIds) {
+    if (scope.hr())
+      return applicationRepository.countGroupByRecruitmentProcessId(EntityStatus.ACTIVE);
+    return visibleIds.isEmpty()
+        ? List.of()
+        : applicationRepository.countProcessesInRecruitments(
+            scope.tenantId(), visibleIds, EntityStatus.ACTIVE);
+  }
+
+  private List<RecruitmentEntity> visibleRecruitments(Scope scope, List<Long> visibleIds) {
+    if (scope.hr())
+      return recruitmentRepository.findByStatusOrderByCreatedAtDesc(EntityStatus.ACTIVE);
+    return visibleIds.isEmpty()
+        ? List.of()
+        : recruitmentRepository.findByTenantIdAndIdInAndStatusOrderByCreatedAtDesc(
+            scope.tenantId(), visibleIds, EntityStatus.ACTIVE);
+  }
+
   private Map<Long, RecruitmentStageType> buildProcessIdToTypeMap() {
     return recruitmentStageRepository.findAll().stream()
         .collect(
@@ -183,8 +232,17 @@ public class ReportFacade {
                 RecruitmentStageEntity::getId, RecruitmentStageEntity::getStageType, (a, b) -> a));
   }
 
-  public InterviewReportResult getInterviewReport() {
-    List<Object[]> statusCounts = interviewScheduleRepository.countGroupByInterviewStatus();
+  public InterviewReportResult getInterviewReport(SecurityUser actor) {
+    Scope scope = recruitmentAccessPolicy.scope(actor);
+    List<Long> visibleIds =
+        scope.hr() ? List.of() : recruitmentAccessPolicy.readableRecruitmentIds(scope);
+    List<Object[]> statusCounts =
+        scope.hr()
+            ? interviewScheduleRepository.countGroupByInterviewStatus()
+            : visibleIds.isEmpty()
+                ? List.of()
+                : interviewScheduleRepository.countStatusesInRecruitments(
+                    scope.tenantId(), visibleIds);
 
     Map<InterviewStatus, Long> statusMap = new EnumMap<>(InterviewStatus.class);
     for (InterviewStatus s : InterviewStatus.values()) {
@@ -223,11 +281,24 @@ public class ReportFacade {
             .toList();
 
     Double avgDuration =
-        interviewScheduleRepository.averageDurationMinutes(
-            List.of(InterviewStatus.CONFIRMED, InterviewStatus.COMPLETED));
+        scope.hr()
+            ? interviewScheduleRepository.averageDurationMinutes(
+                List.of(InterviewStatus.CONFIRMED, InterviewStatus.COMPLETED))
+            : visibleIds.isEmpty()
+                ? null
+                : interviewScheduleRepository.averageDurationInRecruitments(
+                    scope.tenantId(),
+                    visibleIds,
+                    List.of(InterviewStatus.CONFIRMED, InterviewStatus.COMPLETED));
     double avgDurationMinutes = avgDuration != null ? Math.round(avgDuration * 10) / 10.0 : 0.0;
 
-    List<Object[]> roomCounts = interviewScheduleRepository.countGroupByMeetingRoomId();
+    List<Object[]> roomCounts =
+        scope.hr()
+            ? interviewScheduleRepository.countGroupByMeetingRoomId()
+            : visibleIds.isEmpty()
+                ? List.of()
+                : interviewScheduleRepository.countRoomsInRecruitments(
+                    scope.tenantId(), visibleIds);
     Map<Long, String> roomNameMap = buildRoomNameMap();
     List<RoomUsageItem> roomUsage =
         roomCounts.stream()
@@ -253,8 +324,17 @@ public class ReportFacade {
         roomUsage);
   }
 
-  public AutomationReportResult getAutomationReport() {
-    List<Object[]> eventStatusCounts = automationEventRepository.countGroupByEventStatus();
+  public AutomationReportResult getAutomationReport(SecurityUser actor) {
+    Scope scope = recruitmentAccessPolicy.scope(actor);
+    List<Long> visibleIds =
+        scope.hr() ? List.of() : recruitmentAccessPolicy.readableRecruitmentIds(scope);
+    List<Object[]> eventStatusCounts =
+        scope.hr()
+            ? automationEventRepository.countGroupByEventStatus()
+            : visibleIds.isEmpty()
+                ? List.of()
+                : automationEventRepository.countStatusesInRecruitments(
+                    scope.tenantId(), visibleIds);
     Map<AutomationEventStatus, Long> eventStatusMap = new EnumMap<>(AutomationEventStatus.class);
     for (AutomationEventStatus s : AutomationEventStatus.values()) {
       eventStatusMap.put(s, 0L);
@@ -277,7 +357,13 @@ public class ReportFacade {
             .map(s -> new StatusCountItem(s.name(), s.name(), eventStatusMap.get(s)))
             .toList();
 
-    List<Object[]> actionTypeCounts = automationEventRepository.countGroupByActionType();
+    List<Object[]> actionTypeCounts =
+        scope.hr()
+            ? automationEventRepository.countGroupByActionType()
+            : visibleIds.isEmpty()
+                ? List.of()
+                : automationEventRepository.countActionsInRecruitments(
+                    scope.tenantId(), visibleIds);
     Map<AutomationActionType, Long> actionTypeMap = new EnumMap<>(AutomationActionType.class);
     for (AutomationActionType t : AutomationActionType.values()) {
       actionTypeMap.put(t, 0L);
@@ -293,10 +379,22 @@ public class ReportFacade {
             .map(t -> new ActionTypeCountItem(t.name(), actionTypeMap.get(t)))
             .toList();
 
-    long totalRules = automationRuleRepository.countByStatus(EntityStatus.ACTIVE);
+    long totalRules =
+        scope.hr()
+            ? automationRuleRepository.countByStatus(EntityStatus.ACTIVE)
+            : visibleIds.isEmpty()
+                ? 0
+                : automationRuleRepository.countByTenantIdAndRecruitmentIdInAndStatus(
+                    scope.tenantId(), visibleIds, EntityStatus.ACTIVE);
     long automatedRecruitments =
-        automationRuleRepository.countDistinctRecruitmentIdByStatus(EntityStatus.ACTIVE);
-    long totalRecruitments = recruitmentRepository.countByStatus(EntityStatus.ACTIVE);
+        scope.hr()
+            ? automationRuleRepository.countDistinctRecruitmentIdByStatus(EntityStatus.ACTIVE)
+            : visibleIds.isEmpty()
+                ? 0
+                : automationRuleRepository.countRecruitmentsInScope(
+                    scope.tenantId(), visibleIds, EntityStatus.ACTIVE);
+    long totalRecruitments =
+        scope.hr() ? recruitmentRepository.countByStatus(EntityStatus.ACTIVE) : visibleIds.size();
     double adoptionRate =
         totalRecruitments > 0
             ? Math.round((double) automatedRecruitments / totalRecruitments * 1000) / 10.0
@@ -335,7 +433,12 @@ public class ReportFacade {
   public record MonthlyTrendItem(String month, long count) {}
 
   public record PipelineResult(
-      List<StageDistributionItem> stageDistribution, List<MonthlyTrendItem> monthlyTrend) {}
+      List<StageDistributionItem> stageDistribution, List<MonthlyTrendItem> monthlyTrend) {
+    public PipelineResult {
+      stageDistribution = List.copyOf(stageDistribution);
+      monthlyTrend = List.copyOf(monthlyTrend);
+    }
+  }
 
   public record RecruitmentPerformanceItem(
       Long recruitmentId,
@@ -360,7 +463,12 @@ public class ReportFacade {
       double cancelRate,
       double avgDurationMinutes,
       List<StatusCountItem> statusDistribution,
-      List<RoomUsageItem> roomUsage) {}
+      List<RoomUsageItem> roomUsage) {
+    public InterviewReportResult {
+      statusDistribution = List.copyOf(statusDistribution);
+      roomUsage = List.copyOf(roomUsage);
+    }
+  }
 
   public record ActionTypeCountItem(String actionType, long count) {}
 
@@ -375,5 +483,10 @@ public class ReportFacade {
       List<ActionTypeCountItem> actionTypeDistribution,
       long automatedRecruitments,
       long totalRecruitments,
-      double adoptionRate) {}
+      double adoptionRate) {
+    public AutomationReportResult {
+      eventStatusDistribution = List.copyOf(eventStatusDistribution);
+      actionTypeDistribution = List.copyOf(actionTypeDistribution);
+    }
+  }
 }

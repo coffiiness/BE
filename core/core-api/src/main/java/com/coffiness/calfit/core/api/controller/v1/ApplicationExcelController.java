@@ -1,9 +1,8 @@
 package com.coffiness.calfit.core.api.controller.v1;
 
-import com.coffiness.calfit.core.enums.EntityStatus;
 import com.coffiness.calfit.core.enums.InterviewStatus;
+import com.coffiness.calfit.domain.application.ApplicationService;
 import com.coffiness.calfit.storage.db.core.application.ApplicationEntity;
-import com.coffiness.calfit.storage.db.core.application.ApplicationRepository;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
 import com.coffiness.calfit.storage.db.core.interview.InterviewScheduleApplicantEntity;
 import com.coffiness.calfit.storage.db.core.interview.InterviewScheduleApplicantRepository;
@@ -17,6 +16,7 @@ import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
 import com.coffiness.calfit.support.security.jwt.SecurityUser;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -64,7 +64,7 @@ public class ApplicationExcelController {
   private static final String EMPTY_CELL = "-";
   private static final String[] EXCEL_HEADERS = {"지원자명", "이메일", "공고", "진행 상태", "다음 일정", "지원일"};
 
-  private final ApplicationRepository applicationRepository;
+  private final ApplicationService applicationService;
   private final RecruitmentRepository recruitmentRepository;
   private final RecruitmentStageRepository recruitmentStageRepository;
   private final InterviewScheduleRepository interviewScheduleRepository;
@@ -86,7 +86,7 @@ public class ApplicationExcelController {
 
     ApplicantExportFilter filter =
         ApplicantExportFilter.of(keyword, search, status, stageId, job, jobId, recruitmentId);
-    List<ApplicationEntity> entities = applicationRepository.findByStatus(EntityStatus.ACTIVE);
+    List<ApplicationEntity> entities = applicationService.readableApplications(user);
 
     Map<Long, RecruitmentEntity> recruitmentMap = buildRecruitmentMap(entities);
     Map<Long, RecruitmentStageEntity> stageMap = buildStageMap(entities);
@@ -154,7 +154,7 @@ public class ApplicationExcelController {
               "attachment; filename=\"" + filename + "\"; filename*=UTF-8''" + encodedFilename)
           .contentType(MediaType.parseMediaType(EXCEL_CONTENT_TYPE))
           .body(out.toByteArray());
-    } catch (Exception e) {
+    } catch (IOException e) {
       log.error("Failed to export applicants excel", e);
       return ResponseEntity.internalServerError().build();
     }

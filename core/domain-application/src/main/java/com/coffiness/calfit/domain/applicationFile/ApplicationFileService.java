@@ -6,15 +6,13 @@ import com.coffiness.calfit.api.v1.response.CompleteUploadResponse;
 import com.coffiness.calfit.api.v1.response.PresignDownloadResponse;
 import com.coffiness.calfit.api.v1.response.PresignUploadResponse;
 import com.coffiness.calfit.core.enums.EntityStatus;
-import com.coffiness.calfit.core.enums.MemberType;
 import com.coffiness.calfit.core.enums.UploadStatus;
+import com.coffiness.calfit.domain.recruitment.RecruitmentAccessPolicy;
 import com.coffiness.calfit.storage.db.core.application.ApplicationEntity;
 import com.coffiness.calfit.storage.db.core.application.ApplicationFileEntity;
 import com.coffiness.calfit.storage.db.core.application.ApplicationFileRepository;
 import com.coffiness.calfit.storage.db.core.application.ApplicationRepository;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
-import com.coffiness.calfit.storage.db.core.member.MemberEntity;
-import com.coffiness.calfit.storage.db.core.member.MemberRepository;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
 import com.coffiness.calfit.support.security.PublicApplicationAccessPolicy;
@@ -46,7 +44,7 @@ public class ApplicationFileService {
 
   private final ApplicationFileRepository applicationFileRepository;
   private final ApplicationRepository applicationRepository;
-  private final MemberRepository memberRepository;
+  private final RecruitmentAccessPolicy recruitmentAccessPolicy;
   private final S3Presigner presigner; // presigner URL 제공
   private final S3Client s3Client; // s3에 업로드 검증
   private final PublicApplicationAccessPolicy publicApplicationAccessPolicy;
@@ -190,20 +188,12 @@ public class ApplicationFileService {
   }
 
   private void validateRecruiterCanAccess(SecurityUser requester, Long applicationId) {
-    if (requester == null
-        || requester.userId() == null
-        || "APPLICANT".equalsIgnoreCase(requester.role())) {
-      throw new CoreException(ErrorType.UNAUTHORIZED);
-    }
-
-    getActiveApplication(applicationId);
-
-    MemberEntity member =
-        memberRepository.findByTenantIdAndUserIdAndStatus(
-            currentTenantId(), requester.userId(), EntityStatus.ACTIVE);
-    if (member == null || member.getMemberType() != MemberType.HR) {
-      throw new CoreException(ErrorType.UNAUTHORIZED);
-    }
+    var scope = recruitmentAccessPolicy.requireHr(requester);
+    ApplicationEntity application =
+        applicationRepository
+            .findByIdAndTenantIdAndStatus(applicationId, scope.tenantId(), EntityStatus.ACTIVE)
+            .orElseThrow(() -> new CoreException(ErrorType.NOT_FOUND));
+    recruitmentAccessPolicy.requireReadableRecruitment(scope, application.getRecruitmentId());
   }
 
   private ApplicationEntity getActiveApplication(Long applicationId) {
@@ -258,14 +248,6 @@ public class ApplicationFileService {
         || !currentTenantId.equals(tenantId)) {
       TenantContext.setTenantId(tenantId);
     }
-  }
-
-  private String currentTenantId() {
-    String tenantId = TenantContext.getTenantId();
-    if (tenantId == null || tenantId.isBlank() || DEFAULT_TENANT.equals(tenantId)) {
-      throw new CoreException(ErrorType.UNAUTHORIZED);
-    }
-    return tenantId;
   }
 
   private String extractExt(String filename) {
