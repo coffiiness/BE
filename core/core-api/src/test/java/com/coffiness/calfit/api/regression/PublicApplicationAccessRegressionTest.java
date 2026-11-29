@@ -227,7 +227,7 @@ class PublicApplicationAccessRegressionTest {
               () ->
                   applicationService.create(
                       applicationRequest(demo, demo.applicant(), demo.applicantEmail()),
-                      demo.applicant()));
+                      new SecurityUser(demo.applicant(), demo.applicantEmail(), "APPLICANT")));
           TenantContext.setTenantId(DEMO);
           forbidden(() -> applicantService.signUp("new@example.invalid", PASSWORD, "가상 지원자"));
           forbidden(() -> applicantService.login(demo.applicantEmail(), PASSWORD));

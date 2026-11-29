@@ -4,11 +4,25 @@ import com.coffiness.calfit.core.enums.EntityStatus;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ApplicationRepository extends JpaRepository<ApplicationEntity, Long> {
+  Optional<ApplicationEntity> findByIdAndTenantIdAndStatus(
+      Long id, String tenantId, EntityStatus status);
+
+  List<ApplicationEntity> findByTenantIdAndRecruitmentIdAndStatus(
+      String tenantId, Long recruitmentId, EntityStatus status);
+
+  List<ApplicationEntity> findByTenantIdAndRecruitmentIdInAndStatus(
+      String tenantId, List<Long> recruitmentIds, EntityStatus status);
+
+  Page<ApplicationEntity> findByTenantIdAndRecruitmentIdInAndStatus(
+      String tenantId, List<Long> recruitmentIds, EntityStatus status, Pageable pageable);
+
   boolean existsByApplicantIdAndRecruitmentId(Long applicantId, Long recruitmentId);
 
   Optional<ApplicationEntity> findByIdAndStatus(Long id, EntityStatus status);
@@ -73,4 +87,29 @@ public interface ApplicationRepository extends JpaRepository<ApplicationEntity, 
           + " ORDER BY year(a.createdAt), month(a.createdAt)")
   List<Object[]> countGroupByMonth(
       @Param("status") EntityStatus status, @Param("from") LocalDateTime from);
+
+  long countByTenantIdAndRecruitmentIdInAndStatus(
+      String tenantId, List<Long> recruitmentIds, EntityStatus status);
+
+  @Query(
+      "SELECT a.recruitmentProcessId, COUNT(a) FROM ApplicationEntity a WHERE a.tenantId=:tenantId AND a.recruitmentId IN :ids AND a.status=:status GROUP BY a.recruitmentProcessId")
+  List<Object[]> countProcessesInRecruitments(
+      @Param("tenantId") String tenantId,
+      @Param("ids") List<Long> ids,
+      @Param("status") EntityStatus status);
+
+  @Query(
+      "SELECT a.recruitmentId, COUNT(a) FROM ApplicationEntity a WHERE a.tenantId=:tenantId AND a.recruitmentId IN :ids AND a.status=:status GROUP BY a.recruitmentId")
+  List<Object[]> countApplicationsInRecruitments(
+      @Param("tenantId") String tenantId,
+      @Param("ids") List<Long> ids,
+      @Param("status") EntityStatus status);
+
+  @Query(
+      "SELECT year(a.createdAt), month(a.createdAt), COUNT(a) FROM ApplicationEntity a WHERE a.tenantId=:tenantId AND a.recruitmentId IN :ids AND a.status=:status AND a.createdAt>=:from GROUP BY year(a.createdAt), month(a.createdAt) ORDER BY year(a.createdAt), month(a.createdAt)")
+  List<Object[]> countMonthsInRecruitments(
+      @Param("tenantId") String tenantId,
+      @Param("ids") List<Long> ids,
+      @Param("status") EntityStatus status,
+      @Param("from") LocalDateTime from);
 }

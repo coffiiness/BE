@@ -58,9 +58,9 @@ public class ApplicationApiDocs extends RestDocsTest {
   private final MemberReader memberReader = mock(MemberReader.class);
 
   private final ApplicationController applicationController =
-      new ApplicationController(applicationService, recruitmentRepository, memberReader);
+      new ApplicationController(applicationService, recruitmentRepository);
 
-  private final SecurityUser mockSecurityUser = new SecurityUser(1L, "hr@test.com", "HR");
+  private final SecurityUser mockSecurityUser = new SecurityUser(1L, "hr@test.com", "MEMBER");
 
   @BeforeEach
   @Override
@@ -91,7 +91,8 @@ public class ApplicationApiDocs extends RestDocsTest {
 
   @Test
   void 지원자_칸반_보드_조회_API_문서() throws Exception {
-    when(applicationService.getKanbanBoard(anyLong())).thenReturn(mockKanbanBoard());
+    when(applicationService.getKanbanBoard(anyLong(), any(SecurityUser.class)))
+        .thenReturn(mockKanbanBoard());
 
     performWithTenant(
             WORKSPACE_ID,
@@ -133,7 +134,7 @@ public class ApplicationApiDocs extends RestDocsTest {
   @Test
   void 지원자_단계_변경_API_문서() throws Exception {
     when(applicationService.updateStage(
-            anyLong(), any(ApplicationStageUpdateRequest.class), anyLong()))
+            anyLong(), any(ApplicationStageUpdateRequest.class), any(SecurityUser.class)))
         .thenReturn(mockApplicationDetailResponse());
 
     performWithTenant(

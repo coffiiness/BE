@@ -26,7 +26,7 @@ public interface RecruitmentRepository extends JpaRepository<RecruitmentEntity, 
       """
       SELECT r.id
       FROM RecruitmentEntity r
-      WHERE r.status = :entityStatus
+      WHERE r.tenantId = :tenantId AND r.status = :entityStatus
         AND (
           (:groupId IS NOT NULL AND r.leadGroupId = :groupId)
           OR EXISTS (
@@ -34,6 +34,7 @@ public interface RecruitmentRepository extends JpaRepository<RecruitmentEntity, 
             FROM RecruitmentInterviewerEntity ri
             WHERE ri.recruitmentId = r.id
               AND ri.userId = :userId
+              AND ri.status = :entityStatus AND ri.tenantId = r.tenantId
           )
           OR (
             :groupId IS NOT NULL
@@ -42,11 +43,13 @@ public interface RecruitmentRepository extends JpaRepository<RecruitmentEntity, 
               FROM RecruitmentReferenceGroupEntity rg
               WHERE rg.recruitmentId = r.id
                 AND rg.groupId = :groupId
+                AND rg.status = :entityStatus AND rg.tenantId = r.tenantId
             )
           )
         )
       """)
   List<Long> findAccessibleIdsByUserIdAndGroupIdAndStatus(
+      @Param("tenantId") String tenantId,
       @Param("userId") Long userId,
       @Param("groupId") Long groupId,
       @Param("entityStatus") EntityStatus entityStatus);
@@ -56,7 +59,7 @@ public interface RecruitmentRepository extends JpaRepository<RecruitmentEntity, 
           """
           SELECT r
           FROM RecruitmentEntity r
-          WHERE r.status = :entityStatus
+          WHERE r.tenantId = :tenantId AND r.status = :entityStatus
             AND (:recruitmentStatus IS NULL OR r.recruitmentStatus = :recruitmentStatus)
             AND (
               (:groupId IS NOT NULL AND r.leadGroupId = :groupId)
@@ -65,6 +68,7 @@ public interface RecruitmentRepository extends JpaRepository<RecruitmentEntity, 
                 FROM RecruitmentInterviewerEntity ri
                 WHERE ri.recruitmentId = r.id
                   AND ri.userId = :userId
+              AND ri.status = :entityStatus AND ri.tenantId = r.tenantId
               )
               OR (
                 :groupId IS NOT NULL
@@ -73,6 +77,7 @@ public interface RecruitmentRepository extends JpaRepository<RecruitmentEntity, 
                   FROM RecruitmentReferenceGroupEntity rg
                   WHERE rg.recruitmentId = r.id
                     AND rg.groupId = :groupId
+                AND rg.status = :entityStatus AND rg.tenantId = r.tenantId
                 )
               )
             )
@@ -81,7 +86,7 @@ public interface RecruitmentRepository extends JpaRepository<RecruitmentEntity, 
           """
           SELECT COUNT(r)
           FROM RecruitmentEntity r
-          WHERE r.status = :entityStatus
+          WHERE r.tenantId = :tenantId AND r.status = :entityStatus
             AND (:recruitmentStatus IS NULL OR r.recruitmentStatus = :recruitmentStatus)
             AND (
               (:groupId IS NOT NULL AND r.leadGroupId = :groupId)
@@ -90,6 +95,7 @@ public interface RecruitmentRepository extends JpaRepository<RecruitmentEntity, 
                 FROM RecruitmentInterviewerEntity ri
                 WHERE ri.recruitmentId = r.id
                   AND ri.userId = :userId
+              AND ri.status = :entityStatus AND ri.tenantId = r.tenantId
               )
               OR (
                 :groupId IS NOT NULL
@@ -98,11 +104,13 @@ public interface RecruitmentRepository extends JpaRepository<RecruitmentEntity, 
                   FROM RecruitmentReferenceGroupEntity rg
                   WHERE rg.recruitmentId = r.id
                     AND rg.groupId = :groupId
+                AND rg.status = :entityStatus AND rg.tenantId = r.tenantId
                 )
               )
             )
           """)
   Page<RecruitmentEntity> findAccessibleByUserIdAndGroupIdAndStatus(
+      @Param("tenantId") String tenantId,
       @Param("userId") Long userId,
       @Param("groupId") Long groupId,
       @Param("recruitmentStatus") RecruitmentStatus recruitmentStatus,
@@ -110,6 +118,13 @@ public interface RecruitmentRepository extends JpaRepository<RecruitmentEntity, 
       Pageable pageable);
 
   Optional<RecruitmentEntity> findByIdAndStatus(Long id, EntityStatus status);
+
+  Optional<RecruitmentEntity> findByIdAndTenantIdAndStatus(
+      Long id, String tenantId, EntityStatus status);
+
+  @Query("SELECT r.id FROM RecruitmentEntity r WHERE r.tenantId = :tenantId AND r.status = :status")
+  List<Long> findIdsByTenantIdAndStatus(
+      @Param("tenantId") String tenantId, @Param("status") EntityStatus status);
 
   // 자동 게시 대상 채용 공고 조회
   @Query(
@@ -228,4 +243,7 @@ public interface RecruitmentRepository extends JpaRepository<RecruitmentEntity, 
           + " GROUP BY r.applicationTemplateId")
   List<Object[]> countByTemplateIds(
       @Param("templateIds") List<Long> templateIds, @Param("status") EntityStatus status);
+
+  List<RecruitmentEntity> findByTenantIdAndIdInAndStatusOrderByCreatedAtDesc(
+      String tenantId, List<Long> ids, EntityStatus status);
 }

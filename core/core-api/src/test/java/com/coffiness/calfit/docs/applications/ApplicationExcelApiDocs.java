@@ -1,6 +1,7 @@
 package com.coffiness.calfit.docs.applications;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -16,13 +17,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.coffiness.calfit.core.api.controller.v1.ApplicationExcelController;
 import com.coffiness.calfit.core.enums.CareerType;
-import com.coffiness.calfit.core.enums.EntityStatus;
 import com.coffiness.calfit.core.enums.Gender;
 import com.coffiness.calfit.core.enums.RecruitmentStageType;
 import com.coffiness.calfit.core.enums.RecruitmentStatus;
 import com.coffiness.calfit.docs.RestDocsTest;
+import com.coffiness.calfit.domain.application.ApplicationService;
 import com.coffiness.calfit.storage.db.core.application.ApplicationEntity;
-import com.coffiness.calfit.storage.db.core.application.ApplicationRepository;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
 import com.coffiness.calfit.storage.db.core.interview.InterviewScheduleApplicantRepository;
 import com.coffiness.calfit.storage.db.core.interview.InterviewScheduleRepository;
@@ -52,7 +52,7 @@ class ApplicationExcelApiDocsTest extends RestDocsTest {
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
   private static final String WORKSPACE_ID = "workspace-123";
 
-  private final ApplicationRepository applicationRepository = mock(ApplicationRepository.class);
+  private final ApplicationService applicationService = mock(ApplicationService.class);
   private final RecruitmentRepository recruitmentRepository = mock(RecruitmentRepository.class);
   private final RecruitmentStageRepository recruitmentStageRepository =
       mock(RecruitmentStageRepository.class);
@@ -63,7 +63,7 @@ class ApplicationExcelApiDocsTest extends RestDocsTest {
 
   private final ApplicationExcelController applicationExcelController =
       new ApplicationExcelController(
-          applicationRepository,
+          applicationService,
           recruitmentRepository,
           recruitmentStageRepository,
           interviewScheduleRepository,
@@ -138,7 +138,7 @@ class ApplicationExcelApiDocsTest extends RestDocsTest {
             .build();
     ReflectionTestUtils.setField(stage, "id", 1000L, Long.class);
 
-    when(applicationRepository.findByStatus(eq(EntityStatus.ACTIVE)))
+    when(applicationService.readableApplications(any(SecurityUser.class)))
         .thenReturn(List.of(application));
     when(recruitmentRepository.findAllById(anyList())).thenReturn(List.of(recruitment));
     when(recruitmentStageRepository.findAllById(anyList())).thenReturn(List.of(stage));

@@ -53,7 +53,12 @@ public class RecruitmentReaderImpl implements RecruitmentReader {
         hrMember
             ? readAllRecruitments(recruitmentStatus, pageable)
             : recruitmentRepository.findAccessibleByUserIdAndGroupIdAndStatus(
-                userId, groupId, recruitmentStatus, EntityStatus.ACTIVE, pageable);
+                TenantContext.getTenantId(),
+                userId,
+                groupId,
+                recruitmentStatus,
+                EntityStatus.ACTIVE,
+                pageable);
 
     if (recruitments.isEmpty()) {
       return List.of();
@@ -166,7 +171,7 @@ public class RecruitmentReaderImpl implements RecruitmentReader {
   @Override
   public List<Long> readAccessibleRecruitmentIds(Long userId, Long groupId) {
     return recruitmentRepository.findAccessibleIdsByUserIdAndGroupIdAndStatus(
-        userId, groupId, EntityStatus.ACTIVE);
+        TenantContext.getTenantId(), userId, groupId, EntityStatus.ACTIVE);
   }
 
   // HR 목록 조회는 기존처럼 워크스페이스 전체 채용 공고를 반환한다.
