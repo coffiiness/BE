@@ -43,6 +43,7 @@ public class InterviewRepositoryImpl implements InterviewRepository {
   private final ApplicationRepository applicationRepository;
   private final RecruitmentRepository recruitmentRepository;
   private final RecruitmentStageRepository recruitmentStageRepository;
+  private final com.coffiness.calfit.storage.db.core.security.DemoQuota quota;
 
   @Override
   public boolean isHrMember(Long userId) {
@@ -546,6 +547,9 @@ public class InterviewRepositoryImpl implements InterviewRepository {
       String memo,
       List<Long> interviewerIds,
       List<Long> applicantIds) {
+    // This runs inside InterviewStoreImpl's REQUIRES_NEW, never in its delegating outer
+    // transaction.
+    quota.lockWorkspace(requireTenantId());
     lockResourcesForScheduleCreation(meetingRoomId, interviewerIds, applicantIds);
 
     LocalDateTime end = scheduledAt.plusMinutes(durationMinutes);
@@ -616,6 +620,7 @@ public class InterviewRepositoryImpl implements InterviewRepository {
 
   @Override
   public void cancelConfirmedSchedule(Long userId, Long interviewScheduleId) {
+    quota.lockWorkspace(requireTenantId());
     if (interviewScheduleId == null) {
       return;
     }

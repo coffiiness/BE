@@ -6,5 +6,7 @@ public enum ErrorCode {
   E403,
   E404,
   E409,
+  E413,
+  E429,
   E500
 }

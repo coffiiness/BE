@@ -31,6 +31,7 @@ public class RecruitmentStoreImpl implements RecruitmentStore {
   private final RecruitmentInterviewerRepository recruitmentInterviewerRepository;
 
   private final JdbcTemplate jdbcTemplate;
+  private final com.coffiness.calfit.storage.db.core.security.DemoQuota quota;
 
   @Override
   public Recruitment store(Recruitment recruitment) {
@@ -159,6 +160,7 @@ public class RecruitmentStoreImpl implements RecruitmentStore {
   @Override
   // 시작 시각이 지난 DRAFT 공고를 OPEN으로 전환
   public int openScheduledRecruitments(LocalDateTime currentTime) {
+    quota.lockWorkspace(resolveTenantId());
     return recruitmentRepository.openScheduledRecruitments(
         currentTime, EntityStatus.ACTIVE, RecruitmentStatus.DRAFT, RecruitmentStatus.OPEN);
   }
@@ -166,6 +168,7 @@ public class RecruitmentStoreImpl implements RecruitmentStore {
   @Override
   // 종료 시각이 지난 DRAFT/OPEN 공고를 CLOSED로 전환
   public int closeEndedRecruitments(LocalDateTime currentTime) {
+    quota.lockWorkspace(resolveTenantId());
     return recruitmentRepository.closeEndedRecruitments(
         currentTime,
         EntityStatus.ACTIVE,
@@ -186,6 +189,10 @@ public class RecruitmentStoreImpl implements RecruitmentStore {
       return;
     }
 
+    quota.reserve(
+        tenantId,
+        com.coffiness.calfit.storage.db.core.security.DemoQuotaResource.RECRUITMENT_STAGES,
+        recruitment.stages().size());
     String sql =
         "INSERT INTO recruitment_stages "
             + "(recruitment_id, stage_name, stage_step, stage_type, tenant_id, status, created_at, updated_at) "
@@ -211,6 +218,10 @@ public class RecruitmentStoreImpl implements RecruitmentStore {
       return;
     }
 
+    quota.reserve(
+        tenantId,
+        com.coffiness.calfit.storage.db.core.security.DemoQuotaResource.RECRUITMENT_INTERVIEWERS,
+        recruitment.interviewerIds().size());
     String sql =
         "INSERT INTO recruitment_interviewers "
             + "(recruitment_id, user_id, tenant_id, status, created_at, updated_at) "
@@ -234,6 +245,10 @@ public class RecruitmentStoreImpl implements RecruitmentStore {
       return;
     }
 
+    quota.reserve(
+        tenantId,
+        com.coffiness.calfit.storage.db.core.security.DemoQuotaResource.RECRUITMENT_REFERENCE_TEAMS,
+        recruitment.referenceGroupIds().size());
     String sql =
         "INSERT INTO recruitment_reference_teams "
             + "(recruitment_id, group_id, tenant_id, status, created_at, updated_at) "

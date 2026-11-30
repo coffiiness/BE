@@ -23,6 +23,7 @@ public class UserService {
   private final JwtTokenProvider jwtTokenProvider;
 
   private final DomainEventPublisher eventPublisher;
+  private final String dummyPasswordHash;
 
   public UserService(
       UserRepository userRepository,
@@ -30,17 +31,22 @@ public class UserService {
       PasswordEncoder passwordEncoder,
       JwtTokenProvider jwtTokenProvider,
       DomainEventPublisher eventPublisher,
-      DemoWorkspaceGuard demoWorkspaceGuard) {
+      DemoWorkspaceGuard demoWorkspaceGuard,
+      com.coffiness.calfit.support.security.abuse.CredentialRequestBudget abuseProtection) {
+    this.abuseProtection = abuseProtection;
     this.demoWorkspaceGuard = demoWorkspaceGuard;
     this.userRepository = userRepository;
     this.memberRepository = memberRepository;
     this.passwordEncoder = passwordEncoder;
+    this.dummyPasswordHash = passwordEncoder.encode(java.util.UUID.randomUUID().toString());
     this.jwtTokenProvider = jwtTokenProvider;
     this.eventPublisher = eventPublisher;
   }
 
   @Transactional
   public User signUp(String email, String password, String name) {
+    abuseProtection.signup();
+    abuseProtection.verificationMail(email);
     if (userRepository.existsByEmail(email)) {
       throw new IllegalArgumentException("이미 존재하는 이메일입니다: " + email);
     }
@@ -54,6 +60,8 @@ public class UserService {
 
   @Transactional(readOnly = true)
   public User getUserByEmail(String email) {
+    demoWorkspaceGuard.requireEmailAccountChange(email);
+    abuseProtection.verificationMail(email);
     UserEntity userEntity =
         userRepository
             .findByEmail(email)
@@ -64,12 +72,13 @@ public class UserService {
 
   @Transactional(readOnly = true)
   public LoginResult login(String email, String password) {
-    UserEntity userEntity =
-        userRepository
-            .findByEmail(email)
-            .orElseThrow(() -> new IllegalArgumentException("이메일 또는 비밀번호가 올바르지 않습니다."));
+    abuseProtection.login(email);
+    UserEntity userEntity = userRepository.findByEmail(email).orElse(null);
 
-    if (!passwordEncoder.matches(password, userEntity.getPassword())) {
+    boolean matched =
+        passwordEncoder.matches(
+            password, userEntity == null ? dummyPasswordHash : userEntity.getPassword());
+    if (userEntity == null || !matched) {
       throw new IllegalArgumentException("이메일 또는 비밀번호가 올바르지 않습니다.");
     }
 
@@ -126,4 +135,5 @@ public class UserService {
       String accessToken, String refreshToken, User user, String workspaceId) {}
 
   private final DemoWorkspaceGuard demoWorkspaceGuard;
+  private final com.coffiness.calfit.support.security.abuse.CredentialRequestBudget abuseProtection;
 }

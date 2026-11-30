@@ -10,6 +10,10 @@ public enum ErrorType {
   FORBIDDEN(HttpStatus.FORBIDDEN, ErrorCode.E403, "Forbidden.", LogLevel.INFO),
   NOT_FOUND(HttpStatus.NOT_FOUND, ErrorCode.E404, "Resource not found.", LogLevel.INFO),
   CONFLICT(HttpStatus.CONFLICT, ErrorCode.E409, "Conflicting request.", LogLevel.INFO),
+  PAYLOAD_TOO_LARGE(
+      HttpStatus.PAYLOAD_TOO_LARGE, ErrorCode.E413, "Request body too large.", LogLevel.INFO),
+  TOO_MANY_REQUESTS(
+      HttpStatus.TOO_MANY_REQUESTS, ErrorCode.E429, "Too many requests.", LogLevel.INFO),
   DEFAULT_ERROR(
       HttpStatus.INTERNAL_SERVER_ERROR,
       ErrorCode.E500,

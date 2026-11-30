@@ -64,6 +64,9 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequ
 @CalfitApiTest
 @AutoConfigureMockMvc
 @ActiveProfiles("local")
+// BOLA matrix issues more than three exports; default export rate is tested separately.
+@org.springframework.test.context.TestPropertySource(
+    properties = "app.abuse.limits.excel-account=30")
 class InterviewerApplicationAccessRegressionTest {
   @Autowired private MockMvc mvc;
   @Autowired private ObjectMapper json;
