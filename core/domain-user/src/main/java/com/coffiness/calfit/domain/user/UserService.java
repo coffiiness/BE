@@ -2,6 +2,7 @@ package com.coffiness.calfit.domain.user;
 
 import com.coffiness.calfit.domain.user.event.UserDeletedEvent;
 import com.coffiness.calfit.storage.db.core.member.MemberRepository;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.storage.db.core.user.UserEntity;
 import com.coffiness.calfit.storage.db.core.user.UserRepository;
 import com.coffiness.calfit.support.event.DomainEventPublisher;
@@ -28,7 +29,9 @@ public class UserService {
       MemberRepository memberRepository,
       PasswordEncoder passwordEncoder,
       JwtTokenProvider jwtTokenProvider,
-      DomainEventPublisher eventPublisher) {
+      DomainEventPublisher eventPublisher,
+      DemoWorkspaceGuard demoWorkspaceGuard) {
+    this.demoWorkspaceGuard = demoWorkspaceGuard;
     this.userRepository = userRepository;
     this.memberRepository = memberRepository;
     this.passwordEncoder = passwordEncoder;
@@ -97,6 +100,7 @@ public class UserService {
 
   @Transactional
   public void deleteUser(Long userId) {
+    demoWorkspaceGuard.requireAccountChange(userId);
     UserEntity userEntity =
         userRepository
             .findById(userId)
@@ -120,4 +124,6 @@ public class UserService {
 
   public record LoginResult(
       String accessToken, String refreshToken, User user, String workspaceId) {}
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

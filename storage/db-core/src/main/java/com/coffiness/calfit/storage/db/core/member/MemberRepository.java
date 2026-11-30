@@ -13,6 +13,21 @@ import org.springframework.data.repository.query.Param;
 
 public interface MemberRepository extends JpaRepository<MemberEntity, Long> {
 
+  // Native cross-tenant identity lookup. Historical associations prevent leaving/rejoining
+  // bypasses.
+  // The user, membership and real workspace must all exist; never infer identity from an email
+  // suffix.
+  @Query(
+      value =
+          "SELECT COUNT(*) FROM workspace_members m JOIN users u ON u.id=m.user_id JOIN workspaces w ON w.workspace_id=m.tenant_id WHERE m.user_id=:userId AND w.workspace_id=:workspaceId",
+      nativeQuery = true)
+  long countDemoAssociations(
+      @Param("userId") Long userId, @Param("workspaceId") String workspaceId);
+
+  default boolean hasDemoAssociation(Long userId, String workspaceId) {
+    return countDemoAssociations(userId, workspaceId) > 0;
+  }
+
   List<MemberEntity> findByStatus(EntityStatus status);
 
   @Query(

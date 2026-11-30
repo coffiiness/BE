@@ -3,6 +3,7 @@ package com.coffiness.calfit.domain.workspace.member;
 import com.coffiness.calfit.core.enums.MemberType;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
 import com.coffiness.calfit.storage.db.core.member.ActiveMembershipPolicy;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
 import java.util.List;
@@ -22,6 +23,8 @@ public class MemberService {
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public Member registerMember(Long userId, MemberType memberType) {
+    demoWorkspaceGuard.requireAccountChange(userId);
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     return memberStore.save(userId, memberType);
   }
 
@@ -38,6 +41,7 @@ public class MemberService {
 
   @Transactional
   public void updateMemberType(Long memberId, MemberType memberType) {
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     membershipPolicy.lockCurrentWorkspace();
     Member member = memberReader.getMemberById(memberId);
     membershipPolicy.lockUser(member.userId());
@@ -47,6 +51,7 @@ public class MemberService {
 
   @Transactional
   public void removeMember(Long userId, Long memberId) {
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     membershipPolicy.lockCurrentWorkspace();
     Member member = memberReader.getMemberById(memberId);
     if (userId.equals(member.userId())) {
@@ -60,6 +65,8 @@ public class MemberService {
 
   @Transactional
   public void leaveWorkspace(Long userId) {
+    demoWorkspaceGuard.requireAccountChange(userId);
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     membershipPolicy.lockCurrentWorkspace();
     membershipPolicy.lockUser(userId);
     String workspaceId = TenantContext.getTenantId();
@@ -83,11 +90,13 @@ public class MemberService {
 
   @Transactional
   public void assignGroup(Long memberId, Long groupId) {
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     memberStore.assignGroup(memberId, groupId);
   }
 
   @Transactional
   public void leaveGroup(Long memberId) {
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     memberStore.assignGroup(memberId, null);
   }
 
@@ -109,4 +118,6 @@ public class MemberService {
   public void clearGroupFromMembers(Long groupId) {
     memberStore.clearGroupFromMembers(groupId);
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

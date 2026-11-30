@@ -12,6 +12,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+@com.coffiness.calfit.support.security.DemoRestrictedAction
 @RestController
 @RequestMapping("/api/v1/admin/invoices")
 @RequiredArgsConstructor
@@ -54,7 +55,7 @@ public class AdminInvoiceController {
   private InvoiceStatus parseStatus(String status) {
     if (status == null || status.isBlank()) return null;
     try {
-      return InvoiceStatus.valueOf(status.toUpperCase());
+      return InvoiceStatus.valueOf(status.toUpperCase(java.util.Locale.ROOT));
     } catch (IllegalArgumentException e) {
       return null;
     }

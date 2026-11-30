@@ -133,6 +133,7 @@ public class RecruitmentController {
   }
 
   @DeleteMapping("/api/v1/recruitments/{recruitmentId}")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<Long> deleteRecruitment(
       @AuthenticationPrincipal SecurityUser user, @PathVariable Long recruitmentId) {
     recruitmentFacade.deleteRecruitment(user, recruitmentId);

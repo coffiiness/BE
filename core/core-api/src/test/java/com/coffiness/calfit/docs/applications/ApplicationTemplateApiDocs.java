@@ -23,10 +23,13 @@ import com.coffiness.calfit.core.api.controller.v1.ApplicationTemplateController
 import com.coffiness.calfit.core.enums.EntityStatus;
 import com.coffiness.calfit.core.enums.MemberType;
 import com.coffiness.calfit.docs.RestDocsTest;
+import com.coffiness.calfit.domain.applicationTemplate.ApplicationTemplateMutationService;
+import com.coffiness.calfit.domain.recruitment.RecruitmentAccessPolicy;
 import com.coffiness.calfit.domain.workspace.member.Member;
 import com.coffiness.calfit.domain.workspace.member.MemberReader;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentRepository;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.storage.db.core.template.ApplicationTemplateEntity;
 import com.coffiness.calfit.storage.db.core.template.ApplicationTemplateRepository;
 import com.coffiness.calfit.support.security.jwt.SecurityUser;
@@ -56,10 +59,12 @@ class ApplicationTemplateApiDocsTest extends RestDocsTest {
       mock(ApplicationTemplateRepository.class);
   private final RecruitmentRepository recruitmentRepository = mock(RecruitmentRepository.class);
   private final MemberReader memberReader = mock(MemberReader.class);
+  private final RecruitmentAccessPolicy accessPolicy = mock(RecruitmentAccessPolicy.class);
+  private final DemoWorkspaceGuard demoWorkspaceGuard = mock(DemoWorkspaceGuard.class);
 
   private ApplicationTemplateController applicationTemplateController;
 
-  private final SecurityUser mockSecurityUser = new SecurityUser(1L, "hr@test.com", "USER");
+  private final SecurityUser mockSecurityUser = new SecurityUser(1L, "hr@test.com", "MEMBER");
 
   @BeforeEach
   @Override
@@ -67,7 +72,18 @@ class ApplicationTemplateApiDocsTest extends RestDocsTest {
     super.setUp(restDocumentation);
     applicationTemplateController =
         new ApplicationTemplateController(
-            applicationTemplateRepository, recruitmentRepository, objectMapper, memberReader);
+            applicationTemplateRepository,
+            recruitmentRepository,
+            objectMapper,
+            memberReader,
+            new ApplicationTemplateMutationService(
+                applicationTemplateRepository,
+                recruitmentRepository,
+                accessPolicy,
+                demoWorkspaceGuard));
+
+    when(accessPolicy.requireHr(mockSecurityUser))
+        .thenReturn(new RecruitmentAccessPolicy.Scope(WORKSPACE_ID, 1L, null, true));
 
     when(memberReader.getMember(WORKSPACE_ID, mockSecurityUser.userId()))
         .thenReturn(new Member(1L, WORKSPACE_ID, mockSecurityUser.userId(), MemberType.HR, null));
@@ -317,6 +333,7 @@ class ApplicationTemplateApiDocsTest extends RestDocsTest {
   private ApplicationTemplateEntity templateEntity(
       Long id, String name, boolean used, String customFields) {
     ApplicationTemplateEntity entity = ApplicationTemplateEntity.create(name, customFields, used);
+    ReflectionTestUtils.setField(entity, "tenantId", WORKSPACE_ID);
     setBaseFields(entity, id);
     return entity;
   }

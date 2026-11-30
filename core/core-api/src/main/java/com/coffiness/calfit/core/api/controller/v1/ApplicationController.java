@@ -34,6 +34,7 @@ public class ApplicationController {
   private final RecruitmentRepository recruitmentRepository;
 
   @PostMapping("/api/v1/applications")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<ApplicationCreateResponse> createApplication(
       @AuthenticationPrincipal SecurityUser user,
       @Valid @RequestBody ApplicationCreateRequest request) {

@@ -3,6 +3,7 @@ package com.coffiness.calfit.domain;
 import com.coffiness.calfit.domain.event.ScheduleAttendeeNotificationEvent;
 import com.coffiness.calfit.domain.event.ScheduleGoogleSyncRequestedEvent;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.event.DomainEventPublisher;
 import com.coffiness.calfit.v1.request.ScheduleCreateRequest;
 import com.coffiness.calfit.v1.request.ScheduleSyncRequest;
@@ -28,6 +29,7 @@ public class ScheduleService {
   private final DomainEventPublisher domainEventPublisher;
 
   public void createSchedule(Long userId, Long reservationId, ScheduleCreateRequest request) {
+    demoWorkspaceGuard.requireBatchSize(request.attendeeIds());
     Schedule newSchedule =
         new Schedule(
             null,
@@ -55,8 +57,11 @@ public class ScheduleService {
     Schedule saved = scheduleStore.store(newSchedule, request.attendeeIds());
     publishScheduleAttendeeNotification(saved, request.attendeeIds(), true);
 
-    domainEventPublisher.publish(
-        ScheduleGoogleSyncRequestedEvent.created(currentTenantId(), userId, saved.id()));
+    if (!demoWorkspaceGuard.isDemoWorkspace(currentTenantId())
+        && !demoWorkspaceGuard.isDemoUser(userId)) {
+      domainEventPublisher.publish(
+          ScheduleGoogleSyncRequestedEvent.created(currentTenantId(), userId, saved.id()));
+    }
   }
 
   public void createMeetingRoomReservationSchedule(
@@ -68,6 +73,7 @@ public class ScheduleService {
       LocalDateTime startTime,
       LocalDateTime endTime,
       List<Long> attendeeIds) {
+    demoWorkspaceGuard.requireBatchSize(attendeeIds);
     Schedule schedule =
         new Schedule(
             null,
@@ -90,8 +96,11 @@ public class ScheduleService {
     Schedule saved = scheduleStore.store(schedule, attendeeIds);
     publishScheduleAttendeeNotification(saved, attendeeIds, true);
 
-    domainEventPublisher.publish(
-        ScheduleGoogleSyncRequestedEvent.created(currentTenantId(), userId, saved.id()));
+    if (!demoWorkspaceGuard.isDemoWorkspace(currentTenantId())
+        && !demoWorkspaceGuard.isDemoUser(userId)) {
+      domainEventPublisher.publish(
+          ScheduleGoogleSyncRequestedEvent.created(currentTenantId(), userId, saved.id()));
+    }
   }
 
   @Transactional(readOnly = true)
@@ -122,6 +131,7 @@ public class ScheduleService {
   @Transactional(readOnly = true)
   public ScheduleAvailability getAttendeeAvailability(
       LocalDateTime startDate, LocalDateTime endDate, List<Long> attendeeIds) {
+    demoWorkspaceGuard.requireBatchSize(attendeeIds);
     if (attendeeIds == null || attendeeIds.isEmpty()) {
       return ScheduleAvailability.empty();
     }
@@ -147,6 +157,7 @@ public class ScheduleService {
 
   public ScheduleDetailInfo updateSchedule(
       long userId, Long scheduleId, Long reservationId, @Valid ScheduleUpdateRequest request) {
+    demoWorkspaceGuard.requireBatchSize(request.attendeeIds());
 
     Schedule schedule = scheduleReader.read(scheduleId);
 
@@ -189,8 +200,11 @@ public class ScheduleService {
     scheduleStore.update(updatedSchedule, updatedAttendeeIds);
     publishScheduleUpdateNotifications(updatedSchedule, previousAttendeeIds, updatedAttendeeIds);
 
-    domainEventPublisher.publish(
-        ScheduleGoogleSyncRequestedEvent.updated(currentTenantId(), userId, scheduleId));
+    if (!demoWorkspaceGuard.isDemoWorkspace(currentTenantId())
+        && !demoWorkspaceGuard.isDemoUser(userId)) {
+      domainEventPublisher.publish(
+          ScheduleGoogleSyncRequestedEvent.updated(currentTenantId(), userId, scheduleId));
+    }
 
     return getDetailSchedule(userId, scheduleId);
   }
@@ -214,9 +228,12 @@ public class ScheduleService {
     scheduleStore.delete(schedule);
     publishScheduleAttendeeNotification(schedule, attendeeIds, false);
 
-    domainEventPublisher.publish(
-        ScheduleGoogleSyncRequestedEvent.deleted(
-            currentTenantId(), userId, scheduleId, googleEventId));
+    if (!demoWorkspaceGuard.isDemoWorkspace(currentTenantId())
+        && !demoWorkspaceGuard.isDemoUser(userId)) {
+      domainEventPublisher.publish(
+          ScheduleGoogleSyncRequestedEvent.deleted(
+              currentTenantId(), userId, scheduleId, googleEventId));
+    }
   }
 
   public void deleteSchedulesByReservationId(Long reservationId) {
@@ -230,9 +247,12 @@ public class ScheduleService {
       String googleEventId = schedule.googleEventId();
       scheduleStore.delete(schedule);
       publishScheduleAttendeeNotification(schedule, attendeeIds, false);
-      domainEventPublisher.publish(
-          ScheduleGoogleSyncRequestedEvent.deleted(
-              currentTenantId(), schedule.userId(), schedule.id(), googleEventId));
+      if (!demoWorkspaceGuard.isDemoWorkspace(currentTenantId())
+          && !demoWorkspaceGuard.isDemoUser(schedule.userId())) {
+        domainEventPublisher.publish(
+            ScheduleGoogleSyncRequestedEvent.deleted(
+                currentTenantId(), schedule.userId(), schedule.id(), googleEventId));
+      }
     }
   }
 
@@ -255,6 +275,7 @@ public class ScheduleService {
   }
 
   public Long upsertScheduleByGoogleEventId(long userId, ScheduleSyncRequest request) {
+    demoWorkspaceGuard.requireAccountChange(userId);
     if (request.googleEventId() == null || request.googleEventId().isBlank()) {
       throw new IllegalArgumentException("구글 이벤트 ID는 필수입니다.");
     }
@@ -461,4 +482,6 @@ public class ScheduleService {
     }
     return tenantId;
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

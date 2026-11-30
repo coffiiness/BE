@@ -24,6 +24,7 @@ public class PaymentController {
   private final TossPaymentProperties tossPaymentProperties;
 
   @GetMapping("/toss-config")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<TossConfigResponse> getTossConfig() {
     String workspaceId = TenantContext.getTenantId();
     String customerKey = "cust_" + workspaceId;
@@ -32,6 +33,7 @@ public class PaymentController {
   }
 
   @PostMapping("/billing-key")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<CardInfoResponse> registerBillingKey(
       @Valid @RequestBody RegisterBillingKeyRequest request) {
     String workspaceId = TenantContext.getTenantId();
@@ -41,6 +43,7 @@ public class PaymentController {
   }
 
   @PostMapping("/upgrade")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<PaymentResultResponse> upgradeToEnterprise() {
     String workspaceId = TenantContext.getTenantId();
     Optional<Payment> payment = paymentService.upgradeToEnterprise(workspaceId);
@@ -48,6 +51,7 @@ public class PaymentController {
   }
 
   @PostMapping("/downgrade")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<Void> downgradeToFree() {
     String workspaceId = TenantContext.getTenantId();
     paymentService.downgradeToFree(workspaceId);

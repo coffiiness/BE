@@ -7,6 +7,7 @@ import com.coffiness.calfit.storage.db.core.config.TenantContext;
 import com.coffiness.calfit.storage.db.core.invitation.WorkspaceInvitationEntity;
 import com.coffiness.calfit.storage.db.core.invitation.WorkspaceInvitationRepository;
 import com.coffiness.calfit.storage.db.core.member.MemberRepository;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.storage.db.core.user.UserEntity;
 import com.coffiness.calfit.storage.db.core.user.UserRepository;
 import com.coffiness.calfit.storage.db.core.workspace.WorkspaceRepository;
@@ -43,6 +44,8 @@ public class InvitationService {
   @Transactional
   public Invitation createInvitation(
       String workspaceId, String email, MemberType memberType, Long invitedBy) {
+    demoWorkspaceGuard.requireWorkspaceChange(workspaceId);
+    demoWorkspaceGuard.requireAccountChange(invitedBy);
     if (!workspaceId.equals(TenantContext.getTenantId())) {
       throw new CoreException(ErrorType.FORBIDDEN, "TENANT_MISMATCH");
     }
@@ -92,6 +95,7 @@ public class InvitationService {
 
   @Transactional
   public void acceptInvitation(String token) {
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     Invitation invitation = getForAcceptance(token);
     WorkspaceInvitationEntity entity =
         invitationRepository
@@ -164,4 +168,6 @@ public class InvitationService {
         entity.getInvitationStatus(),
         entity.getExpiresAt());
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

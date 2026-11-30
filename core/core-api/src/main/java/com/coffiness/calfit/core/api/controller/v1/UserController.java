@@ -36,6 +36,7 @@ public class UserController {
   private final EmailPageService emailPageService;
 
   @PostMapping("/api/v1/users/signup")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<UserResponse> signUp(@Valid @RequestBody SignUpRequest request) {
     User user = userService.signUp(request.email(), request.password(), request.name());
     emailVerificationService.generateTokenAndSendEmail(
@@ -44,6 +45,7 @@ public class UserController {
   }
 
   @PostMapping("/api/v1/users/signup/resend-verification")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<?> resendVerificationEmail(@RequestParam String email) {
     User user = userService.getUserByEmail(email);
     emailVerificationService.generateTokenAndSendEmail(
@@ -52,6 +54,7 @@ public class UserController {
   }
 
   @GetMapping(value = "/api/v1/users/signup/verify", produces = MediaType.TEXT_HTML_VALUE)
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ResponseEntity<String> verifySignUpEmail(@RequestParam String token) {
     boolean verified = emailVerificationService.verifyEmailToken(token);
     String page =
@@ -90,6 +93,7 @@ public class UserController {
   }
 
   @DeleteMapping("/api/v1/users/me")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<?> deleteMe(@AuthenticationPrincipal SecurityUser securityUser) {
     userService.deleteUser(securityUser.userId());
     return ApiResponse.success();

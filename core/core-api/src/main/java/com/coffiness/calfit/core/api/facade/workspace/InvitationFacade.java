@@ -8,6 +8,7 @@ import com.coffiness.calfit.domain.workspace.invitation.InvitationService;
 import com.coffiness.calfit.domain.workspace.member.MemberService;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
 import com.coffiness.calfit.storage.db.core.member.ActiveMembershipPolicy;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +42,7 @@ public class InvitationFacade {
   /** TenantContext가 올바르게 설정된 상태에서 호출해야 한다. */
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public void acceptInvitation(String token, Long userId, MemberType memberType) {
+    demoWorkspaceGuard.requireAccountChange(userId);
     membershipPolicy.lockAndRequireUnassigned(userId);
     Invitation locked = invitationService.getForAcceptance(token);
     User user = userService.getUser(userId);
@@ -53,4 +55,6 @@ public class InvitationFacade {
     invitationService.acceptInvitation(token);
     memberService.registerMember(userId, locked.memberType());
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

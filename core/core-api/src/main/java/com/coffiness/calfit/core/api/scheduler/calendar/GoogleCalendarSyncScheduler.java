@@ -6,6 +6,7 @@ import com.coffiness.calfit.domain.ExternalCalendarReader;
 import com.coffiness.calfit.domain.workspace.Workspace;
 import com.coffiness.calfit.domain.workspace.WorkspaceReader;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +49,7 @@ public class GoogleCalendarSyncScheduler {
   }
 
   private void syncTenant(String tenantId) {
+    if (demoWorkspaceGuard.isDemoWorkspace(tenantId)) return;
     try {
       TenantContext.setTenantId(tenantId);
 
@@ -68,4 +70,6 @@ public class GoogleCalendarSyncScheduler {
       TenantContext.clear();
     }
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

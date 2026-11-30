@@ -5,6 +5,7 @@ import com.coffiness.calfit.domain.workspace.member.MemberDepartureHandler;
 import com.coffiness.calfit.port.GoogleCalendarPort;
 import com.coffiness.calfit.storage.db.core.calendar.GoogleCalendarOAuthStateRepository;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.event.DomainEventPublisher;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -28,6 +29,7 @@ public class CalendarConnectionLifecycleService implements MemberDepartureHandle
   @Override
   @Transactional
   public void disconnectUser(Long userId) {
+    demoWorkspaceGuard.requireAccountChange(userId);
     states.invalidatePending(userId, TenantContext.getTenantId(), LocalDateTime.now(clock));
     for (ExternalCalendar calendar : reader.readAllByUserId(userId)) {
       store.disableSync(calendar.id());
@@ -45,7 +47,9 @@ public class CalendarConnectionLifecycleService implements MemberDepartureHandle
 
   @Transactional
   public void stopDisabledWatch(CalendarWatchStopRequestedEvent event) {
+    if (demoWorkspaceGuard.isDemoWorkspace(event.tenantId())) return;
     ExternalCalendar calendar = reader.readForUpdate(event.externalCalendarId());
+    if (demoWorkspaceGuard.isDemoUser(calendar.userId())) return;
     if (calendar.isSyncEnabled()
         || !Objects.equals(calendar.channelId(), event.channelId())
         || !Objects.equals(calendar.channelResourceId(), event.resourceId())) return;
@@ -60,4 +64,6 @@ public class CalendarConnectionLifecycleService implements MemberDepartureHandle
           event.channelId());
     }
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

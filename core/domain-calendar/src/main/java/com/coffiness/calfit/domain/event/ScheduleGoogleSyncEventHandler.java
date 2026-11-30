@@ -6,6 +6,7 @@ import com.coffiness.calfit.model.GoogleCalendarClientResult;
 import com.coffiness.calfit.port.GoogleCalendarPort;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
 import com.coffiness.calfit.storage.db.core.member.ActiveMembershipPolicy;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.concurrent.ConcurrentHashMap;
@@ -44,6 +45,8 @@ public class ScheduleGoogleSyncEventHandler {
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
   public void handle(ScheduleGoogleSyncRequestedEvent event) {
     try {
+      if (demoWorkspaceGuard.isDemoWorkspace(event.tenantId())
+          || demoWorkspaceGuard.isDemoUser(event.userId())) return;
       TenantContext.setTenantId(event.tenantId());
       new TransactionTemplate(transactionManager)
           .executeWithoutResult(
@@ -205,4 +208,6 @@ public class ScheduleGoogleSyncEventHandler {
   private boolean hasText(String value) {
     return value != null && !value.isBlank();
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

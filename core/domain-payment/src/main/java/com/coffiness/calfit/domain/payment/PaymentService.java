@@ -18,6 +18,7 @@ import com.coffiness.calfit.domain.payment.toss.BillingKeyResponse;
 import com.coffiness.calfit.domain.payment.toss.PaymentResponse;
 import com.coffiness.calfit.domain.payment.toss.TossPaymentClient;
 import com.coffiness.calfit.domain.workspace.member.MemberReader;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
 import java.time.LocalDate;
@@ -53,6 +54,7 @@ public class PaymentService {
 
   @Transactional
   public BillingKeyInfo registerBillingKey(String workspaceId, String customerKey, String authKey) {
+    demoWorkspaceGuard.requireWorkspaceChange(workspaceId);
     BillingKeyResponse response = tossPaymentClient.issueBillingKey(customerKey, authKey);
     return billingKeyStore.save(
         workspaceId,
@@ -66,6 +68,7 @@ public class PaymentService {
 
   @Transactional
   public Optional<Payment> upgradeToEnterprise(String workspaceId) {
+    demoWorkspaceGuard.requireWorkspaceChange(workspaceId);
     BillingKeyInfo billingKeyInfo =
         billingKeyReader
             .findActiveByWorkspaceIdWithLock(workspaceId)
@@ -92,6 +95,7 @@ public class PaymentService {
 
   @Transactional
   public void downgradeToFree(String workspaceId) {
+    demoWorkspaceGuard.requireWorkspaceChange(workspaceId);
     Subscription subscription = subscriptionReader.findByWorkspaceId(workspaceId).orElse(null);
 
     if (subscription == null) {
@@ -105,6 +109,7 @@ public class PaymentService {
 
   @Transactional
   public Payment processMonthlyBilling(String workspaceId) {
+    demoWorkspaceGuard.requireWorkspaceChange(workspaceId);
     BillingKeyInfo billingKeyInfo =
         billingKeyReader
             .findActiveByWorkspaceIdWithLock(workspaceId)
@@ -127,6 +132,7 @@ public class PaymentService {
     Payment payment =
         paymentReader.findById(paymentId).orElseThrow(() -> new CoreException(ErrorType.NOT_FOUND));
 
+    demoWorkspaceGuard.requireWorkspaceChange(payment.workspaceId());
     BillingKeyInfo billingKeyInfo =
         billingKeyReader
             .findActiveByWorkspaceId(payment.workspaceId())
@@ -178,6 +184,7 @@ public class PaymentService {
 
   @Transactional
   public void suspendSubscription(String workspaceId) {
+    demoWorkspaceGuard.requireWorkspaceChange(workspaceId);
     Subscription subscription =
         subscriptionReader
             .findByWorkspaceId(workspaceId)
@@ -191,6 +198,7 @@ public class PaymentService {
       BillingKeyInfo billingKeyInfo,
       LocalDate billingDate,
       long amount) {
+    demoWorkspaceGuard.requireWorkspaceChange(workspaceId);
     var invoice =
         invoiceStore.createPendingInvoice(
             subscriptionId, workspaceId, billingDate.getYear(), billingDate.getMonthValue());
@@ -233,4 +241,6 @@ public class PaymentService {
         + "-"
         + UUID.randomUUID().toString().substring(0, 8);
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

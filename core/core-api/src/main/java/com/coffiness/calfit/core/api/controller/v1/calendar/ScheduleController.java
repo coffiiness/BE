@@ -41,6 +41,7 @@ public class ScheduleController {
 
   // 일정 동기화
   @PostMapping("/api/v1/schedules/sync")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<Void> syncSchedule(
       @AuthenticationPrincipal SecurityUser user, @Valid @RequestBody ScheduleSyncRequest request) {
 

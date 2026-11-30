@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 @Component
 public final class PublicApplicationAccessPolicy {
 
-  private static final UUID DEMO_WORKSPACE_ID =
+  public static final UUID DEMO_WORKSPACE_ID =
       UUID.fromString("16f608ee-c91d-5ff1-a788-da19ef49d81b");
 
   private final Set<UUID> blockedWorkspaceIds;
