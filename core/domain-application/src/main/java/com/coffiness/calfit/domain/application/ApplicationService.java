@@ -29,6 +29,7 @@ import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentEntity;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentRepository;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentStageEntity;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentStageRepository;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.storage.db.core.template.ApplicationTemplateRepository;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
@@ -130,6 +131,12 @@ public class ApplicationService {
     Scope scope = recruitmentAccessPolicy.scope(actor);
     List<Long> ids = recruitmentAccessPolicy.readableRecruitmentIds(scope);
     if (ids.isEmpty()) return List.of();
+    if (demoWorkspaceGuard.isDemoWorkspace(scope.tenantId())
+        && applicationRepository.countByTenantIdAndRecruitmentIdInAndStatus(
+                scope.tenantId(), ids, EntityStatus.ACTIVE)
+            > 1000) {
+      demoWorkspaceGuard.restricted();
+    }
     return applicationRepository.findByTenantIdAndRecruitmentIdInAndStatus(
         scope.tenantId(), ids, EntityStatus.ACTIVE);
   }
@@ -495,6 +502,10 @@ public class ApplicationService {
             .actorId(actorId)
             .build());
 
+    if (demoWorkspaceGuard.isDemoWorkspace(entity.getTenantId())) {
+      return;
+    }
+
     List<AutomationRuleEntity> rules =
         automationRuleRepository.findByRecruitmentIdAndRecruitmentProcessIdAndTriggerType(
             entity.getRecruitmentId(), recruitmentProcessId, AutomationTriggerType.ON_ENTER);
@@ -529,4 +540,6 @@ public class ApplicationService {
     }
     TenantContext.setTenantId(tenantId);
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

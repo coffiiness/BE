@@ -13,6 +13,7 @@ import com.coffiness.calfit.domain.meetingRoom.MeetingRoomReservation;
 import com.coffiness.calfit.domain.meetingRoom.MeetingRoomReservationCreatedEvent;
 import com.coffiness.calfit.domain.meetingRoom.MeetingRoomReservationService;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
 import com.coffiness.calfit.support.event.DomainEventPublisher;
@@ -41,6 +42,7 @@ public class MeetingRoomReservationFacade {
   @Transactional
   public MeetingRoomReservation reserveMeetingRoom(
       Long userId, Long meetingRoomId, MeetingRoomReservationCreateRequest request) {
+    demoWorkspaceGuard.requireBatchSize(request.participantUserIds());
     MeetingRoomReservation reservation =
         meetingRoomReservationService.reserve(
             userId,
@@ -248,4 +250,6 @@ public class MeetingRoomReservationFacade {
         .findFirst()
         .orElse(schedules.get(0));
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

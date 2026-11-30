@@ -10,6 +10,7 @@ import com.coffiness.calfit.core.enums.CareerType;
 import com.coffiness.calfit.core.enums.RecruitmentActionType;
 import com.coffiness.calfit.core.enums.RecruitmentStageType;
 import com.coffiness.calfit.core.enums.RecruitmentStatus;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,7 +22,12 @@ class RecruitmentParticipationLifecycleTest {
   private final RecruitmentReader reader = mock(RecruitmentReader.class);
   private final RecruitmentHistoryAppender history = mock(RecruitmentHistoryAppender.class);
   private final RecruitmentService service =
-      new RecruitmentService(store, history, new RecruitmentHistoryChangeLogFactory(), reader);
+      new RecruitmentService(
+          store,
+          history,
+          new RecruitmentHistoryChangeLogFactory(),
+          reader,
+          mock(DemoWorkspaceGuard.class));
   private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 29, 12, 0);
 
   @Test

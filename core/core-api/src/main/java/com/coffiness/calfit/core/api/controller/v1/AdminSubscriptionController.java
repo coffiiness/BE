@@ -9,6 +9,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+@com.coffiness.calfit.support.security.DemoRestrictedAction
 @RestController
 @RequestMapping("/api/v1/admin/subscriptions")
 @RequiredArgsConstructor
@@ -35,7 +36,7 @@ public class AdminSubscriptionController {
   private SubscriptionStatus parseStatus(String status) {
     if (status == null || status.isBlank()) return null;
     try {
-      return SubscriptionStatus.valueOf(status.toUpperCase());
+      return SubscriptionStatus.valueOf(status.toUpperCase(java.util.Locale.ROOT));
     } catch (IllegalArgumentException e) {
       return null;
     }

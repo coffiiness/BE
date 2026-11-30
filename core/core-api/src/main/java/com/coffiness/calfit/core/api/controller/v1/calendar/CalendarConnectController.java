@@ -25,6 +25,7 @@ public class CalendarConnectController {
   private final GoogleCalendarOAuthStateService oauthStateService;
 
   @PostMapping("/api/v1/calendars/google/authorization")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<GoogleCalendarOAuthStateService.Authorization> authorize(
       @Valid @RequestBody AuthorizationRequest request,
       @AuthenticationPrincipal SecurityUser securityUser) {
@@ -39,6 +40,7 @@ public class CalendarConnectController {
   }
 
   @DeleteMapping("/api/v1/calendars/google/connect")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<Void> disconnect(@AuthenticationPrincipal SecurityUser securityUser) {
     calendarConnectFacade.disconnectGoogleCalendar(securityUser.userId());
     return ApiResponse.success(null);
@@ -46,6 +48,7 @@ public class CalendarConnectController {
 
   // 계정 연동
   @PostMapping("/api/v1/calendars/google/connect")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<String> connectGoogleCalendar(
       @Valid @RequestBody CalendarConnectRequest request,
       @AuthenticationPrincipal SecurityUser securityUser) {
@@ -65,6 +68,7 @@ public class CalendarConnectController {
 
   // 구글 -> CalFit 일정 동기화
   @PostMapping("/api/v1/calendars/google/sync")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<Void> syncGoogleCalendar(@AuthenticationPrincipal SecurityUser securityUser) {
     calendarConnectFacade.syncGoogleCalendar(securityUser.userId());
 

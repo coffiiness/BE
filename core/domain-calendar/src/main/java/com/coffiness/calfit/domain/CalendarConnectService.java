@@ -8,6 +8,7 @@ import com.coffiness.calfit.model.GoogleCalendarWatchResult;
 import com.coffiness.calfit.model.OAuthExchangeResult;
 import com.coffiness.calfit.port.GoogleCalendarPort;
 import com.coffiness.calfit.port.GoogleOAuthPort;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.v1.request.ScheduleSyncRequest;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -52,6 +53,8 @@ public class CalendarConnectService {
   // 인가 코드 교환 후 사용자 구글 계정 기준으로 연동 토큰을 저장
   public String connectGoogleCalendar(
       String authCode, String redirectUri, Long userId, String tenantId, String workspaceName) {
+    demoWorkspaceGuard.requireAccountChange(userId);
+    demoWorkspaceGuard.requireWorkspaceChange(tenantId);
     OAuthExchangeResult exchangeResult =
         googleOAuthPort.exchangeAuthorizationCode(authCode, redirectUri);
 
@@ -73,6 +76,8 @@ public class CalendarConnectService {
 
   // 수동 동기화 시 watch 채널이 없거나 만료 임박이면 자동 재등록
   public void ensureWatchChannel(Long userId, String tenantId) {
+    demoWorkspaceGuard.requireAccountChange(userId);
+    demoWorkspaceGuard.requireWorkspaceChange(tenantId);
     ExternalCalendar externalCalendar = externalCalendarReader.readSyncEnabledByUserId(userId);
     if (externalCalendar == null) {
       return;
@@ -87,6 +92,7 @@ public class CalendarConnectService {
 
   // 구글 증분 동기화를 수행하고 이벤트별로 캘핏 일정에 반영한 뒤 syncToken을 갱신
   public void syncGoogleCalendar(Long userId) {
+    demoWorkspaceGuard.requireAccountChange(userId);
     ExternalCalendar externalCalendar = externalCalendarReader.readSyncEnabledByUserId(userId);
     if (externalCalendar == null) {
       return;
@@ -97,6 +103,7 @@ public class CalendarConnectService {
 
   // 웹훅으로 들어온 특정 외부캘린더 기준 동기화
   public void syncGoogleCalendarByExternalCalendarId(Long externalCalendarId, Long userId) {
+    demoWorkspaceGuard.requireAccountChange(userId);
     ExternalCalendar externalCalendar = externalCalendarReader.read(externalCalendarId);
     if (externalCalendar == null || !externalCalendar.isSyncEnabled()) {
       return;
@@ -107,6 +114,9 @@ public class CalendarConnectService {
 
   // 지정된 외부 캘린더를 기준으로 구글 증분 동기화를 수행
   private void syncExternalCalendar(Long userId, ExternalCalendar externalCalendar) {
+    demoWorkspaceGuard.requireAccountChange(externalCalendar.userId());
+    if (!userId.equals(externalCalendar.userId()))
+      throw new IllegalArgumentException("Calendar owner mismatch");
     if (!hasText(externalCalendar.calendarId())) {
       log.warn("동기화를 건너뜁니다. externalCalendarId={} 의 calendarId가 비어 있습니다.", externalCalendar.id());
       return;
@@ -135,6 +145,9 @@ public class CalendarConnectService {
 
   // 구글 watch 채널을 등록하고 채널 메타데이터를 저장
   private void registerWatchChannel(ExternalCalendar externalCalendar, String tenantId) {
+    if (externalCalendar != null)
+      demoWorkspaceGuard.requireAccountChange(externalCalendar.userId());
+    demoWorkspaceGuard.requireWorkspaceChange(tenantId);
     if (externalCalendar == null) {
       return;
     }
@@ -321,4 +334,6 @@ public class CalendarConnectService {
   private boolean hasText(String value) {
     return value != null && !value.isBlank();
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

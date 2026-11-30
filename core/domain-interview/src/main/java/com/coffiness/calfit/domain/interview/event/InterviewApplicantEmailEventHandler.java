@@ -5,6 +5,7 @@ import com.coffiness.calfit.storage.db.core.application.ApplicationEntity;
 import com.coffiness.calfit.storage.db.core.application.ApplicationRepository;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
 import com.coffiness.calfit.storage.db.core.meetingRoom.MeetingRoomRepository;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.email.EmailProperties;
 import com.coffiness.calfit.support.email.EmailService;
 import com.coffiness.calfit.support.email.InterviewScheduleEmailMessage;
@@ -33,6 +34,7 @@ public class InterviewApplicantEmailEventHandler {
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
   public void handle(InterviewCreatedEvent event) {
     try {
+      if (demoWorkspaceGuard.isDemoWorkspace(event.tenantId())) return;
       TenantContext.setTenantId(event.tenantId());
 
       List<Long> applicantIds =
@@ -61,6 +63,7 @@ public class InterviewApplicantEmailEventHandler {
       LocalDateTime endAt = event.scheduledAt().plusMinutes(event.durationMinutes());
 
       for (ApplicationEntity application : applications) {
+        if (demoWorkspaceGuard.isDemoWorkspace(application.getTenantId())) continue;
         InterviewScheduleEmailMessage message =
             InterviewScheduleEmailMessage.builder()
                 .applicantEmail(application.getEmail())
@@ -81,4 +84,6 @@ public class InterviewApplicantEmailEventHandler {
       TenantContext.clear();
     }
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

@@ -6,6 +6,7 @@ import com.coffiness.calfit.domain.billing.subscription.Subscription;
 import com.coffiness.calfit.domain.billing.subscription.SubscriptionReader;
 import com.coffiness.calfit.domain.payment.payment.Payment;
 import com.coffiness.calfit.domain.payment.payment.PaymentReader;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +29,7 @@ public class PaymentScheduler {
         subscriptionReader.findActiveByPlanType(PlanType.ENTERPRISE);
 
     for (Subscription subscription : activeEnterprise) {
+      if (demoWorkspaceGuard.isDemoWorkspace(subscription.workspaceId())) continue;
       if (subscription.subscriptionStatus() != SubscriptionStatus.ACTIVE) {
         continue;
       }
@@ -53,6 +55,7 @@ public class PaymentScheduler {
 
     log.info("[PaymentScheduler] 결제 재시도 시작: {}건", retryable.size());
     for (Payment payment : retryable) {
+      if (demoWorkspaceGuard.isDemoWorkspace(payment.workspaceId())) continue;
       try {
         paymentService.retryFailedPayment(payment.id());
         log.info("[PaymentScheduler] 재시도 처리: paymentId={}", payment.id());
@@ -69,6 +72,7 @@ public class PaymentScheduler {
     List<Payment> retryable = paymentReader.findRetryablePayments();
 
     for (Payment payment : retryable) {
+      if (demoWorkspaceGuard.isDemoWorkspace(payment.workspaceId())) continue;
       if (payment.retryCount() >= 2 && payment.nextRetryAt() != null) {
         try {
           paymentService.suspendSubscription(payment.workspaceId());
@@ -83,4 +87,6 @@ public class PaymentScheduler {
     }
     log.info("[PaymentScheduler] 미결제 구독 중단 처리 완료");
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

@@ -6,6 +6,7 @@ import com.coffiness.calfit.domain.workspace.WorkspaceService;
 import com.coffiness.calfit.domain.workspace.member.MemberStore;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
 import com.coffiness.calfit.storage.db.core.member.ActiveMembershipPolicy;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -22,6 +23,7 @@ public class WorkspaceCreationFacade {
   private final PlatformTransactionManager transactionManager;
 
   public Workspace create(Long userId, String name, String contactPhone, String employeeScale) {
+    demoWorkspaceGuard.requireAccountChange(userId);
     String workspaceId = UUID.randomUUID().toString();
     String previous = TenantContext.getTenantId();
     try {
@@ -43,4 +45,6 @@ public class WorkspaceCreationFacade {
       else TenantContext.setTenantId(previous);
     }
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

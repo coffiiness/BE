@@ -16,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+@com.coffiness.calfit.support.security.DemoRestrictedAction
 @RestController
 @RequestMapping("/api/v1/admin/pnl")
 @RequiredArgsConstructor
@@ -104,7 +105,7 @@ public class AdminPnlController {
               MediaType.parseMediaType(
                   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
           .body(out.toByteArray());
-    } catch (Exception e) {
+    } catch (java.io.IOException | RuntimeException e) {
       return ResponseEntity.internalServerError().build();
     }
   }

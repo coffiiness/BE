@@ -33,6 +33,7 @@ public class MemberController {
   }
 
   @PatchMapping("/api/v1/members/{memberId}")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<?> updateMember(
       @PathVariable Long memberId,
       @RequestBody UpdateMemberRequest request,
@@ -43,6 +44,7 @@ public class MemberController {
   }
 
   @DeleteMapping("/api/v1/members/{memberId}")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<?> removeMember(
       @PathVariable Long memberId, @AuthenticationPrincipal SecurityUser securityUser) {
     memberService.validateHrRole(securityUser.userId());
@@ -51,12 +53,14 @@ public class MemberController {
   }
 
   @PostMapping("/api/v1/workspaces/leave")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<?> leaveWorkspace(@AuthenticationPrincipal SecurityUser securityUser) {
     memberService.leaveWorkspace(securityUser.userId());
     return ApiResponse.success();
   }
 
   @PatchMapping("/api/v1/members/{memberId}/group")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<?> assignGroup(
       @PathVariable Long memberId,
       @RequestBody AssignGroupRequest request,
@@ -67,6 +71,7 @@ public class MemberController {
   }
 
   @DeleteMapping("/api/v1/members/{memberId}/group")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<?> leaveGroup(
       @PathVariable Long memberId, @AuthenticationPrincipal SecurityUser securityUser) {
     memberService.validateHrRole(securityUser.userId());

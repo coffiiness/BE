@@ -6,6 +6,7 @@ import com.coffiness.calfit.domain.notification.NotificationCreateCommand;
 import com.coffiness.calfit.domain.notification.NotificationStore;
 import com.coffiness.calfit.storage.db.core.notification.NotificationEntity;
 import com.coffiness.calfit.storage.db.core.notification.NotificationRepository;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
 import java.time.LocalDateTime;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Component;
 public class NotificationStoreImpl implements NotificationStore {
 
   private final NotificationRepository notificationRepository;
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 
   @Override
   public Notification create(String tenantId, NotificationCreateCommand command) {
@@ -59,16 +61,20 @@ public class NotificationStoreImpl implements NotificationStore {
 
   @Override
   public void delete(String tenantId, Long recipientUserId, Long notificationId) {
+    demoWorkspaceGuard.requireAccountChange(recipientUserId);
     NotificationEntity entity =
         notificationRepository
             .findByTenantIdAndRecipientUserIdAndIdAndStatus(
                 tenantId, recipientUserId, notificationId, EntityStatus.ACTIVE)
             .orElseThrow(() -> new CoreException(ErrorType.NOT_FOUND));
+    demoWorkspaceGuard.requireWorkspaceChange(entity.getTenantId());
     entity.deleted();
   }
 
   @Override
   public void deleteAll(String tenantId, Long recipientUserId) {
+    demoWorkspaceGuard.requireAccountChange(recipientUserId);
+    demoWorkspaceGuard.requireWorkspaceChange(tenantId);
     notificationRepository.updateStatusByTenantIdAndRecipientUserIdAndStatus(
         tenantId, recipientUserId, EntityStatus.ACTIVE, EntityStatus.DELETED);
   }

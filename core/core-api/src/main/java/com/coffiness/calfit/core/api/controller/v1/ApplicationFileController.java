@@ -26,12 +26,14 @@ public class ApplicationFileController {
   private final ApplicationFileService service;
 
   @PostMapping("/presign-upload")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public PresignUploadResponse presignUpload(
       @AuthenticationPrincipal SecurityUser user, @RequestBody PresignUploadRequest req) {
     return service.presignUpload(req, requireUser(user));
   }
 
   @PostMapping("/complete")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public CompleteUploadResponse complete(
       @AuthenticationPrincipal SecurityUser user, @RequestBody CompleteUploadRequest req) {
     return service.completeUpload(req, requireUser(user));

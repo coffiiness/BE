@@ -52,6 +52,7 @@ public class GroupController {
   }
 
   @DeleteMapping("/api/v1/groups/{groupId}")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<?> deleteGroup(
       @PathVariable Long groupId, @AuthenticationPrincipal SecurityUser securityUser) {
     memberService.validateHrRole(securityUser.userId());

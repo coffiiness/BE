@@ -1,6 +1,7 @@
 dependencies {
     implementation project(':core:core-enum')
     implementation project(':support:error')
+    implementation project(':support:security')
 
     api 'org.springframework.boot:spring-boot-starter-data-jpa'
     runtimeOnly 'com.mysql:mysql-connector-j'

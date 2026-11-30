@@ -124,7 +124,13 @@ class SingleActiveWorkspaceTest {
         "spring.datasource.driver-class-name",
         () -> mysql ? "com.mysql.cj.jdbc.Driver" : "org.h2.Driver");
     properties.add("spring.datasource.username", () -> mysql ? "root" : "sa");
-    properties.add("spring.datasource.password", () -> mysql ? "synthetic-membership-root" : "");
+    properties.add(
+        "spring.datasource.password",
+        () ->
+            mysql
+                ? System.getenv()
+                    .getOrDefault("CALFIT_QA_MYSQL_PASSWORD", "synthetic-membership-root")
+                : "");
     properties.add(
         "spring.jpa.hibernate.ddl-auto",
         () ->
@@ -749,6 +755,7 @@ class SingleActiveWorkspaceTest {
   @Profile("single-workspace-test")
   @EnableAutoConfiguration
   @Import({
+    com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard.class,
     CoreJpaConfig.class,
     TenantIdentifierResolver.class,
     ActiveMembershipPolicy.class,

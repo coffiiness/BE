@@ -1,5 +1,6 @@
 package com.coffiness.calfit.domain.meetingRoom;
 
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -49,6 +50,7 @@ public class MeetingRoomService {
   /* 회의실 삭제 */
   @Transactional
   public void delete(Long id, Long userId) {
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     meetingRoomValidator.validateDeleteRequest(id, userId);
     meetingRoomStore.delete(id, userId);
   }
@@ -58,4 +60,6 @@ public class MeetingRoomService {
   public List<MeetingRoom> list() {
     return meetingRoomReader.getMeetingRooms();
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

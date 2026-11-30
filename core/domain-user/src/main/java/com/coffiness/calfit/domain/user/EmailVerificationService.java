@@ -2,6 +2,7 @@ package com.coffiness.calfit.domain.user;
 
 import com.coffiness.calfit.storage.db.core.email.EmailVerificationTokenEntity;
 import com.coffiness.calfit.storage.db.core.email.EmailVerificationTokenRepository;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.email.EmailProperties;
 import com.coffiness.calfit.support.email.EmailService;
 import com.coffiness.calfit.support.email.WorkspaceVerificationEmailMessage;
@@ -26,6 +27,7 @@ public class EmailVerificationService {
 
   @Transactional
   public void generateTokenAndSendEmail(String userEmail, String userName, String verificationUrl) {
+    demoWorkspaceGuard.requireEmailAccountChange(userEmail);
     tokenRepository.findByUserEmail(userEmail).ifPresent(tokenRepository::delete);
 
     String tokenValue = UUID.randomUUID().toString();
@@ -62,6 +64,7 @@ public class EmailVerificationService {
     }
 
     EmailVerificationTokenEntity tokenEntity = optionalToken.get();
+    demoWorkspaceGuard.requireEmailAccountChange(tokenEntity.getUserEmail());
     if (tokenEntity.isVerified()) {
       log.info("Email already verified. userEmail={}", tokenEntity.getUserEmail());
       return true;
@@ -76,4 +79,6 @@ public class EmailVerificationService {
     log.info("Email verification completed. userEmail={}", tokenEntity.getUserEmail());
     return true;
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

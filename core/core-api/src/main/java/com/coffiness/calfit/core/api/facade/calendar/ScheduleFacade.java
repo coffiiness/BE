@@ -11,6 +11,7 @@ import com.coffiness.calfit.domain.meetingRoom.MeetingRoomReservationService;
 import com.coffiness.calfit.domain.workspace.member.Member;
 import com.coffiness.calfit.domain.workspace.member.MemberReader;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.event.DomainEventPublisher;
 import com.coffiness.calfit.v1.request.ScheduleCreateRequest;
 import com.coffiness.calfit.v1.request.ScheduleSyncRequest;
@@ -47,6 +48,7 @@ public class ScheduleFacade {
 
   @Transactional
   public void createSchedule(long userId, ScheduleCreateRequest request) {
+    demoWorkspaceGuard.requireBatchSize(request.attendeeIds());
     validateAndGetMember(userId);
     List<Long> attendeeIds = validateAndNormalizeAttendeeIds(userId, request.attendeeIds());
     ScheduleCreateRequest normalizedRequest =
@@ -123,6 +125,7 @@ public class ScheduleFacade {
   @Transactional
   public ScheduleDetailInfo updateSchedule(
       long userId, Long scheduleId, ScheduleUpdateRequest request) {
+    demoWorkspaceGuard.requireBatchSize(request.attendeeIds());
     validateAndGetMember(userId);
     List<Long> attendeeIds =
         request.attendeeIds() != null
@@ -276,4 +279,6 @@ public class ScheduleFacade {
             endTime,
             attendeeIds));
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }
