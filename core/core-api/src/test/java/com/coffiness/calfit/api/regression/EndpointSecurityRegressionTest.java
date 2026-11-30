@@ -56,7 +56,7 @@ class EndpointSecurityRegressionTest {
   void unknownPrivateRouteRequiresAuthenticationBefore404() throws Exception {
     mvc.perform(get("/api/v1/not-a-real-endpoint")).andExpect(status().isUnauthorized());
     mvc.perform(
-            get("/api/v1/not-a-real-endpoint").header(HttpHeaders.AUTHORIZATION, bearer("USER")))
+            get("/api/v1/not-a-real-endpoint").header(HttpHeaders.AUTHORIZATION, bearer("MEMBER")))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.error.code").value("E404"));
   }
@@ -65,7 +65,7 @@ class EndpointSecurityRegressionTest {
   void adminRouteStillRejectsRegularUserAndAcceptsAdmin() throws Exception {
     mvc.perform(
             get("/api/v1/admin/dashboard/summary")
-                .header(HttpHeaders.AUTHORIZATION, bearer("USER")))
+                .header(HttpHeaders.AUTHORIZATION, bearer("MEMBER")))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
     mvc.perform(
@@ -98,7 +98,7 @@ class EndpointSecurityRegressionTest {
     MvcResult stream =
         mvc.perform(
                 get("/api/v1/notifications/stream")
-                    .header(HttpHeaders.AUTHORIZATION, bearer("USER"))
+                    .header(HttpHeaders.AUTHORIZATION, bearer("MEMBER"))
                     .accept(MediaType.TEXT_EVENT_STREAM))
             .andExpect(status().isOk())
             .andExpect(request().asyncStarted())

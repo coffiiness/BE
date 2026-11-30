@@ -125,6 +125,9 @@ class DemoAccountSafetyRegressionTest {
 
   @BeforeEach
   void prepare() {
+    // Each scenario starts with its own dataset; quota must include every physical row.
+    for (var resource : com.coffiness.calfit.storage.db.core.security.DemoQuotaResource.values())
+      jdbc.update("DELETE FROM " + resource.table() + " WHERE tenant_id=?", DEMO);
     demo = seed(DEMO);
     normal = seed(UUID.randomUUID().toString());
     TenantContext.setTenantId(DEMO);

@@ -32,7 +32,8 @@ public class ApiControllerAdvice {
   @ExceptionHandler(MethodArgumentNotValidException.class)
   public ResponseEntity<?> handleValidationException(
       MethodArgumentNotValidException e, HttpServletRequest request) {
-    log.info("ValidationException : {}", e.getMessage());
+    // Binding errors may contain rejected passwords or other request values.
+    log.debug("Validation rejected; errors={}", e.getBindingResult().getErrorCount());
     return buildErrorResponse(
         request, ErrorType.VALIDATION_ERROR, ApiResponse.error(ErrorType.VALIDATION_ERROR));
   }
@@ -53,18 +54,30 @@ public class ApiControllerAdvice {
     String message = e.getMessage();
 
     if (message != null && message.startsWith("GOOGLE_")) {
-      log.info("GoogleCalendarException : {}", message, e);
+      log.info("GoogleCalendarException", safeFailure(e));
       return buildErrorResponse(
           request, ErrorType.BAD_REQUEST, ApiResponse.error(ErrorType.BAD_REQUEST, message, null));
     }
 
-    log.error("IllegalStateException : {}", message, e);
+    log.error("IllegalStateException", safeFailure(e));
     return buildErrorResponse(
         request, ErrorType.DEFAULT_ERROR, ApiResponse.error(ErrorType.DEFAULT_ERROR));
   }
 
   @ExceptionHandler(CoreException.class)
   public ResponseEntity<?> handleCoreException(CoreException e, HttpServletRequest request) {
+    if (e instanceof com.coffiness.calfit.support.security.abuse.ResourceLimitException limited) {
+      return ResponseEntity.status(e.getErrorType().getStatus())
+          .header(HttpHeaders.RETRY_AFTER, Long.toString(limited.getRetryAfter()))
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(ApiResponse.error(e.getErrorType(), e.getCustomCode(), e.getData()));
+    }
+    if ("DEMO_QUOTA_EXCEEDED".equals(e.getCustomCode())
+        || "EXPORT_ROW_LIMIT_EXCEEDED".equals(e.getCustomCode())) {
+      return ResponseEntity.status(e.getErrorType().getStatus())
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(ApiResponse.error(e.getErrorType(), e.getCustomCode(), e.getData()));
+    }
     switch (e.getErrorType().getLogLevel()) {
       case ERROR -> log.error("CoreException : {}", e.getMessage(), e);
       case WARN -> log.warn("CoreException : {}", e.getMessage(), e);
@@ -78,7 +91,8 @@ public class ApiControllerAdvice {
 
   @ExceptionHandler(Exception.class)
   public ResponseEntity<?> handleException(Exception e, HttpServletRequest request) {
-    log.error("Exception : {}", e.getMessage(), e);
+    // Parser/transport exception messages can echo body fragments; log only the safe type.
+    log.error("Unhandled request failure: {}", e.getClass().getName(), safeFailure(e));
     return buildErrorResponse(
         request, ErrorType.DEFAULT_ERROR, ApiResponse.error(ErrorType.DEFAULT_ERROR));
   }
@@ -106,6 +120,12 @@ public class ApiControllerAdvice {
       return ResponseEntity.status(errorType.getStatus()).build();
     }
     return new ResponseEntity<>(body, errorType.getStatus());
+  }
+
+  private RuntimeException safeFailure(Exception original) {
+    RuntimeException safe = new RuntimeException(original.getClass().getName());
+    safe.setStackTrace(original.getStackTrace());
+    return safe;
   }
 
   private boolean isSseRequest(HttpServletRequest request) {

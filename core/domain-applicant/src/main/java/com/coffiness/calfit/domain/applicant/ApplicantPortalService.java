@@ -23,11 +23,13 @@ public class ApplicantPortalService {
   private final PasswordEncoder passwordEncoder;
   private final JwtTokenProvider jwtTokenProvider;
   private final PublicApplicationAccessPolicy publicApplicationAccessPolicy;
+  private final com.coffiness.calfit.support.security.abuse.AbuseProtection abuseProtection;
 
   @Transactional
   public Applicant signUp(String email, String password, String name) {
     requireTenant();
     publicApplicationAccessPolicy.requireApplicantAccess(TenantContext.getTenantId());
+    abuseProtection.signup();
     if (applicantRepository.existsByEmail(email)) {
       throw new CoreException(ErrorType.VALIDATION_ERROR);
     }
@@ -42,6 +44,7 @@ public class ApplicantPortalService {
   public ApplicantLoginResult login(String email, String password) {
     requireTenant();
     publicApplicationAccessPolicy.requireApplicantAccess(TenantContext.getTenantId());
+    abuseProtection.login(email);
     ApplicantEntity applicant =
         applicantRepository
             .findByEmail(email)

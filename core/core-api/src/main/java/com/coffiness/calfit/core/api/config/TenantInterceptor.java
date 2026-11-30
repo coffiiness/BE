@@ -26,6 +26,7 @@ public class TenantInterceptor implements HandlerInterceptor {
   private static final String DEFAULT_TENANT = "default";
 
   private final MemberRepository memberRepository;
+  private final com.coffiness.calfit.support.security.abuse.AbuseProtection abuseProtection;
 
   @Override
   public boolean preHandle(
@@ -66,6 +67,16 @@ public class TenantInterceptor implements HandlerInterceptor {
     if (canonical != null && hasText(requested) && !canonical.equals(requested)) {
       throw new CoreException(
           ErrorType.FORBIDDEN, "TENANT_MISMATCH", "요청한 워크스페이스와 현재 소속이 일치하지 않습니다.");
+    }
+    if (PublicApplicationAccessPolicy.DEMO_WORKSPACE_ID.toString().equals(canonical)
+        && !jakarta.servlet.DispatcherType.ASYNC.equals(request.getDispatcherType())) {
+      // Export and stream GETs have dedicated resource admission as well as this shared read
+      // budget.
+      // Signup verification and external callbacks are public flows or explicitly demo-restricted.
+      boolean read =
+          ("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))
+              && !path.equals("/api/v1/users/signup/verify");
+      abuseProtection.demo(user.userId(), canonical, read);
     }
     boolean bootstrap =
         path.equals("/api/v1/workspaces")

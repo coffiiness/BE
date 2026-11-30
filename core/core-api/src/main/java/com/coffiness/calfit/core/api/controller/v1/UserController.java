@@ -36,6 +36,7 @@ public class UserController {
   private final EmailPageService emailPageService;
 
   @PostMapping("/api/v1/users/signup")
+  @org.springframework.transaction.annotation.Transactional
   @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<UserResponse> signUp(@Valid @RequestBody SignUpRequest request) {
     User user = userService.signUp(request.email(), request.password(), request.name());
@@ -47,7 +48,12 @@ public class UserController {
   @PostMapping("/api/v1/users/signup/resend-verification")
   @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<?> resendVerificationEmail(@RequestParam String email) {
-    User user = userService.getUserByEmail(email);
+    User user;
+    try {
+      user = userService.getUserByEmail(email);
+    } catch (IllegalArgumentException exception) {
+      return ApiResponse.success();
+    }
     emailVerificationService.generateTokenAndSendEmail(
         user.email(), user.name(), emailProperties.getSignupVerificationUrl());
     return ApiResponse.success();

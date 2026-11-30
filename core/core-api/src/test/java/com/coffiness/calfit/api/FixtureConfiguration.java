@@ -8,7 +8,20 @@ import org.springframework.context.annotation.Scope;
 import org.springframework.core.env.Environment;
 
 @TestConfiguration
+@org.springframework.boot.context.properties.EnableConfigurationProperties(
+    org.springframework.boot.autoconfigure.mail.MailProperties.class)
 public class FixtureConfiguration {
+
+  @Bean
+  org.springframework.mail.javamail.JavaMailSender isolatedVerificationTransport() {
+    var sender = org.mockito.Mockito.mock(org.springframework.mail.javamail.JavaMailSender.class);
+    org.mockito.Mockito.when(sender.createMimeMessage())
+        .thenAnswer(
+            invocation ->
+                new jakarta.mail.internet.MimeMessage(
+                    jakarta.mail.Session.getInstance(new java.util.Properties())));
+    return sender;
+  }
 
   @Bean
   @Scope("prototype")

@@ -39,6 +39,9 @@ dependencies {
     testImplementation 'org.springframework.restdocs:spring-restdocs-mockmvc'
     testImplementation 'org.springframework.restdocs:spring-restdocs-restassured'
     testImplementation 'io.rest-assured:spring-mock-mvc'
+    // Already present at runtime through :support:email; expose SMTP types only to isolated tests.
+    testImplementation 'org.springframework.boot:spring-boot-starter-mail'
+    implementation 'io.micrometer:micrometer-core'
 
     // Spring
     implementation 'org.springframework.boot:spring-boot-starter-web'

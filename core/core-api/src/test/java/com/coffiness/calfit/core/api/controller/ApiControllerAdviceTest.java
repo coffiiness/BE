@@ -33,6 +33,19 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @SpringJUnitWebConfig(ApiControllerAdviceTest.MvcConfiguration.class)
 class ApiControllerAdviceTest {
+  @Test
+  void errorDiagnosticsRetainStackWithoutEchoingRequestOrCauseSecrets() {
+    new ApiControllerAdvice()
+        .handleException(
+            new Exception("synthetic-private-body", new Exception("synthetic-private-token")),
+            new org.springframework.mock.web.MockHttpServletRequest());
+    assertThat(events.list).hasSize(1);
+    var event = events.list.get(0);
+    assertThat(event.getFormattedMessage()).doesNotContain("synthetic-private");
+    assertThat(event.getThrowableProxy().getMessage()).doesNotContain("synthetic-private");
+    assertThat(event.getThrowableProxy().getCause()).isNull();
+    assertThat(event.getThrowableProxy().getStackTraceElementProxyArray()).isNotEmpty();
+  }
 
   @Autowired private WebApplicationContext context;
 
@@ -142,8 +155,8 @@ class ApiControllerAdviceTest {
   @TestComponent
   static class FailureController {
     @GetMapping("/test/server-failure")
-    String serverFailure() throws Exception {
-      throw new Exception("test server failure");
+    String serverFailure() throws java.io.IOException {
+      throw new java.io.IOException("test server failure");
     }
 
     @GetMapping("/test/illegal-state")

@@ -14,6 +14,12 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface RecruitmentRepository extends JpaRepository<RecruitmentEntity, Long> {
+  @org.springframework.data.jpa.repository.Query(
+      "select new com.coffiness.calfit.storage.db.core.recruitment.RecruitmentExportRow(r.id,r.title) from RecruitmentEntity r where r.tenantId=:tenantId and r.id in :ids")
+  List<RecruitmentExportRow> findExportRows(
+      @org.springframework.data.repository.query.Param("tenantId") String tenantId,
+      @org.springframework.data.repository.query.Param("ids") List<Long> ids);
+
   Page<RecruitmentEntity> findByRecruitmentStatus(
       RecruitmentStatus recruitmentStatus, Pageable pageable);
 

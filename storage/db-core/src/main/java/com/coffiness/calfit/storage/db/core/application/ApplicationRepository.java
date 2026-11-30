@@ -11,6 +11,14 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ApplicationRepository extends JpaRepository<ApplicationEntity, Long> {
+  @Query(
+      "select new com.coffiness.calfit.storage.db.core.application.ApplicationExportRow(a.applicantId, a.recruitmentId, a.recruitmentProcessId, a.name, a.email, a.createdAt) from ApplicationEntity a where a.tenantId=:tenantId and a.recruitmentId in :recruitmentIds and a.status=:status order by a.id")
+  List<ApplicationExportRow> findExportRows(
+      @Param("tenantId") String tenantId,
+      @Param("recruitmentIds") List<Long> recruitmentIds,
+      @Param("status") EntityStatus status,
+      Pageable pageable);
+
   Optional<ApplicationEntity> findByIdAndTenantIdAndStatus(
       Long id, String tenantId, EntityStatus status);
 

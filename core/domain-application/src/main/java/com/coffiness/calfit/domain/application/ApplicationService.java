@@ -147,6 +147,28 @@ public class ApplicationService {
   }
 
   @Transactional(readOnly = true)
+  public List<com.coffiness.calfit.storage.db.core.application.ApplicationExportRow>
+      readableApplicationsForExport(SecurityUser actor, int maximumRows) {
+    Scope scope = recruitmentAccessPolicy.scope(actor);
+    List<Long> ids = recruitmentAccessPolicy.readableRecruitmentIds(scope);
+    if (ids.isEmpty()) return List.of();
+    if (applicationRepository.countByTenantIdAndRecruitmentIdInAndStatus(
+            scope.tenantId(), ids, EntityStatus.ACTIVE)
+        > maximumRows)
+      throw new CoreException(
+          ErrorType.CONFLICT, "EXPORT_ROW_LIMIT_EXCEEDED", "내보낼 지원서 수를 줄여 주세요.");
+    var rows =
+        applicationRepository.findExportRows(
+            scope.tenantId(),
+            ids,
+            EntityStatus.ACTIVE,
+            org.springframework.data.domain.PageRequest.of(0, maximumRows + 1));
+    if (rows.size() > maximumRows)
+      throw new CoreException(ErrorType.CONFLICT, "EXPORT_ROW_LIMIT_EXCEEDED");
+    return rows;
+  }
+
+  @Transactional(readOnly = true)
   public ApplicationDetailResponse getDetail(Long applicationId, SecurityUser actor) {
     Scope scope = recruitmentAccessPolicy.scope(actor);
     return buildDetailResponse(getReadableApplication(applicationId, scope));

@@ -25,7 +25,6 @@ import com.coffiness.calfit.domain.application.ApplicationService;
 import com.coffiness.calfit.storage.db.core.application.ApplicationEntity;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
 import com.coffiness.calfit.storage.db.core.interview.InterviewScheduleApplicantRepository;
-import com.coffiness.calfit.storage.db.core.interview.InterviewScheduleRepository;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentEntity;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentRepository;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentStageEntity;
@@ -56,17 +55,17 @@ class ApplicationExcelApiDocsTest extends RestDocsTest {
   private final RecruitmentRepository recruitmentRepository = mock(RecruitmentRepository.class);
   private final RecruitmentStageRepository recruitmentStageRepository =
       mock(RecruitmentStageRepository.class);
-  private final InterviewScheduleRepository interviewScheduleRepository =
-      mock(InterviewScheduleRepository.class);
   private final InterviewScheduleApplicantRepository interviewScheduleApplicantRepository =
       mock(InterviewScheduleApplicantRepository.class);
 
   private final ApplicationExcelController applicationExcelController =
       new ApplicationExcelController(
           applicationService,
+          new com.coffiness.calfit.support.security.abuse.ExcelAdmission(
+              new com.coffiness.calfit.support.security.abuse.AbuseProperties(),
+              mock(com.coffiness.calfit.support.security.abuse.AbuseProtection.class)),
           recruitmentRepository,
           recruitmentStageRepository,
-          interviewScheduleRepository,
           interviewScheduleApplicantRepository);
 
   private final SecurityUser mockSecurityUser = new SecurityUser(1L, "hr@test.com", "USER");
@@ -138,13 +137,31 @@ class ApplicationExcelApiDocsTest extends RestDocsTest {
             .build();
     ReflectionTestUtils.setField(stage, "id", 1000L, Long.class);
 
-    when(applicationService.readableApplications(any(SecurityUser.class)))
-        .thenReturn(List.of(application));
-    when(recruitmentRepository.findAllById(anyList())).thenReturn(List.of(recruitment));
+    when(applicationService.readableApplicationsForExport(any(SecurityUser.class), eq(1000)))
+        .thenReturn(
+            List.of(
+                new com.coffiness.calfit.storage.db.core.application.ApplicationExportRow(
+                    application.getApplicantId(),
+                    application.getRecruitmentId(),
+                    application.getRecruitmentProcessId(),
+                    application.getName(),
+                    application.getEmail(),
+                    application.getCreatedAt())));
+    when(recruitmentRepository.findExportRows(eq(WORKSPACE_ID), anyList()))
+        .thenReturn(
+            List.of(
+                new com.coffiness.calfit.storage.db.core.recruitment.RecruitmentExportRow(
+                    recruitment.getId(), recruitment.getTitle())));
     when(recruitmentStageRepository.findAllById(anyList())).thenReturn(List.of(stage));
-    when(interviewScheduleApplicantRepository.findAllByTenantIdAndApplicantIdIn(
-            eq(WORKSPACE_ID), anyList()))
-        .thenReturn(List.of());
+    LocalDateTime nextInterview = LocalDateTime.of(2030, 3, 16, 12, 0);
+    when(interviewScheduleApplicantRepository.findNextExportSchedules(
+            eq(WORKSPACE_ID),
+            eq(List.of(10L)),
+            eq(List.of(100L)),
+            eq(com.coffiness.calfit.core.enums.InterviewStatus.CANCELLED),
+            any(LocalDateTime.class),
+            any(org.springframework.data.domain.Pageable.class)))
+        .thenReturn(List.<Object[]>of(new Object[] {10L, 100L, nextInterview}));
 
     performWithTenant(
             WORKSPACE_ID,
@@ -154,6 +171,17 @@ class ApplicationExcelApiDocsTest extends RestDocsTest {
                 .accept(MediaType.parseMediaType(EXCEL_CONTENT_TYPE)))
         .andExpect(status().isOk())
         .andExpect(header().string("Content-Type", containsString(EXCEL_CONTENT_TYPE)))
+        .andExpect(
+            result -> {
+              try (var workbook =
+                  new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+                      new java.io.ByteArrayInputStream(
+                          result.getResponse().getContentAsByteArray()))) {
+                org.assertj.core.api.Assertions.assertThat(
+                        workbook.getSheetAt(0).getRow(1).getCell(4).getStringCellValue())
+                    .isEqualTo("2030.03.16 12:00");
+              }
+            })
         .andDo(
             document(
                 "applications/excel-export",
