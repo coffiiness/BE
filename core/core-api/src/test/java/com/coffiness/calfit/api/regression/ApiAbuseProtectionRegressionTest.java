@@ -469,7 +469,10 @@ class ApiAbuseProtectionRegressionTest {
                   .content("{\"name\":\"초과\",\"customFields\":[]}"))
           .andExpect(status().isConflict())
           .andExpect(jsonPath("$.error.customCode").value("DEMO_QUOTA_EXCEEDED"));
+    // H2 returns JSON as byte[]; compare all snapshot values by content, including arrays.
     assertThat(jdbc.queryForList("SELECT * FROM application_templates WHERE tenant_id=?", DEMO))
+        .usingRecursiveComparison()
+        .withStrictTypeChecking()
         .isEqualTo(before);
     verifyNoInteractions(smtp, google, oauth, toss, r2, presigner);
   }
