@@ -64,7 +64,15 @@ public class AbuseProperties implements InitializingBean {
   }
 
   public void setTrustedProxies(List<String> values) {
-    trustedProxies = List.copyOf(values);
+    // 환경변수의 쉼표 구분 값 처리. 앞뒤 공백 제거 및 빈 항목 무시(미설정·빈 값은 신뢰 프록시 없음).
+    trustedProxies =
+        values == null
+            ? List.of()
+            : values.stream()
+                .filter(java.util.Objects::nonNull)
+                .map(String::strip)
+                .filter(value -> !value.isEmpty())
+                .toList();
   }
 
   @Override

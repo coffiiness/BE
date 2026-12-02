@@ -113,4 +113,30 @@ class AbuseProtectionTest {
     }
     second.close();
   }
+
+  @Test
+  void ipv6VisitorsShareOneLoginBudgetPerSlash64() {
+    // 같은 /64 안의 주소 교체로 로그인 IP 예산 우회 불가
+    for (int i = 1; i <= 10; i++) {
+      request("2001:db8:1:2::" + Integer.toHexString(i));
+      protection.login("v6-" + i + "@example.invalid");
+    }
+    request("2001:db8:1:2:ffff:ffff:ffff:ffff");
+    assertThatThrownBy(() -> protection.login("v6-overflow@example.invalid"))
+        .isInstanceOf(ResourceLimitException.class);
+    // 다른 /64는 별도 예산
+    request("2001:db8:1:3::1");
+    protection.login("v6-other@example.invalid");
+  }
+
+  @Test
+  void rateLimitIdentityKeepsIpv4AndMapsIpv6ToItsSlash64() {
+    assertThat(AbuseProtection.rateLimitIdentity("203.0.113.7")).isEqualTo("203.0.113.7");
+    assertThat(AbuseProtection.rateLimitIdentity("unknown")).isEqualTo("unknown");
+    assertThat(AbuseProtection.rateLimitIdentity("2001:db8:0:0:1:2:3:4"))
+        .isEqualTo(AbuseProtection.rateLimitIdentity("2001:DB8::ffff"))
+        .isEqualTo("2001:db8:0:0:0:0:0:0/64");
+    assertThat(AbuseProtection.rateLimitIdentity("2001:db8:0:1::1"))
+        .isNotEqualTo(AbuseProtection.rateLimitIdentity("2001:db8::1"));
+  }
 }

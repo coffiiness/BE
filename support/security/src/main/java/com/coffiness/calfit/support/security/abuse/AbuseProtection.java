@@ -86,9 +86,24 @@ public class AbuseProtection implements CredentialRequestBudget {
   private String address() {
     HttpServletRequest request = request();
     Object captured = request == null ? null : request.getAttribute(ClientAddress.ATTRIBUTE);
-    return captured instanceof String value
-        ? value
-        : request == null ? "internal" : ClientAddress.resolve(request, properties);
+    return rateLimitIdentity(
+        captured instanceof String value
+            ? value
+            : request == null ? "internal" : ClientAddress.resolve(request, properties));
+  }
+
+  // IPv6 주소는 /64 단위로 집계. 한 사용자가 보유한 /64 안의 주소 교체로 예산 우회 및
+  // Rate Limit 키 고갈(전체 차단) 유도 방지. IPv4와 비IP 식별자는 그대로 사용.
+  static String rateLimitIdentity(String address) {
+    if (address == null || !address.contains(":")) return address;
+    try {
+      byte[] bytes = java.net.InetAddress.getByName(address).getAddress();
+      if (bytes.length != 16) return address;
+      java.util.Arrays.fill(bytes, 8, 16, (byte) 0);
+      return java.net.InetAddress.getByAddress(bytes).getHostAddress() + "/64";
+    } catch (java.net.UnknownHostException exception) {
+      return address;
+    }
   }
 
   private HttpServletRequest request() {

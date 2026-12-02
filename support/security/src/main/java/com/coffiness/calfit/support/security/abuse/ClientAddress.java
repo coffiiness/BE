@@ -37,6 +37,12 @@ public final class ClientAddress {
     String[] parts = value.split("/", -1);
     if (parts.length > 2 || literal(parts[0]) == null)
       throw new IllegalArgumentException("Invalid trusted proxy CIDR");
+    // 광범위 신뢰(/0, 0.0.0.0/1 등 분할 우회 포함) 설정은 시작 단계에서 거절.
+    // 최소 접두 길이 IPv4 /24, IPv6 /64(권장값은 실측 peer의 /32, /128).
+    if (parts.length == 2
+        && (!parts[1].matches("[0-9]{1,3}")
+            || Integer.parseInt(parts[1]) < (literal(parts[0]).contains(":") ? 64 : 24)))
+      throw new IllegalArgumentException("Invalid trusted proxy CIDR");
     new IpAddressMatcher(value);
   }
 

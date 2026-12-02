@@ -157,6 +157,10 @@ core-api는 DB healthy 이후 시작한다. API healthcheck는 별도 8081 관�
 이번 작업에서 하지 않았다. Docker 컨테이너의 cloudflared를 쓴다면 127.0.0.1은 그 컨테이너
 자신이므로, application 네트워크에 연결하고 `http://core-api:8080`으로 구성해야 한다.
 
+Rate Limit의 방문자 IP 구분에는 cloudflared 경로의 실제 TCP peer를 `APP_ABUSE_TRUSTED_PROXIES`로
+지정해야 한다. 미설정 시 모든 방문자가 같은 IP 예산을 공유한다. 실측·설정·검증·롤백 절차는
+[신뢰 프록시 설정](trusted-proxies.md) 참고.
+
 고정 공개 hostname으로 게시하려면 Cloudflare에 추가한 도메인이 필요하다. 프론트의
 pages.dev 주소가 API Tunnel용 도메인까지 제공하는 것은 아니다.
 [Tunnel 준비 조건](https://developers.cloudflare.com/tunnel/get-started/)
