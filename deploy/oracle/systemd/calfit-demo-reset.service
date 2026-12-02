@@ -1,0 +1,44 @@
+[Unit]
+Description=CalFit demo workspace automated reset orchestrator
+Wants=network-online.target
+Requires=docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/calfit/BE
+UMask=0077
+LoadCredentialEncrypted=demo-db-password:/etc/calfit/demo-reset/db-password.cred
+Environment=PYTHONUTF8=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/local/sbin/calfit-demo-reset \
+  --root /opt/calfit/BE \
+  --source-dir /opt/calfit-demo \
+  --state-dir /opt/calfit-demo-state \
+  --backup-dir /var/backups/calfit/mysql \
+  --backup-lock /run/lock/calfit-mysql-backup.lock \
+  --backup-script /usr/local/sbin/calfit-mysql-backup \
+  --backup-timer calfit-backup.timer \
+  --backup-service calfit-backup.service \
+  --deploy-timer calfit-deploy.timer \
+  --deploy-service calfit-deploy.service \
+  --ingress-service cloudflared.service \
+  --mysql-container calfit-oracle-mysql-1 \
+  --helper-image sha256:44d2d1b34db3c0f4a1c752fd4ca928898b46c3da5adfaf25800a4a394aff70be \
+  --db-user calfit_demo_operator \
+  --db-password-credential demo-db-password \
+  --expected-server-uuid 915b7796-e9a3-11f1-aeb2-86694c815c72 \
+  --expected-db-name calfit \
+  --maintenance-marker /var/lib/calfit-demo-reset/halt.state \
+  --apply
+TimeoutStartSec=25min
+TimeoutStopSec=120s
+KillMode=mixed
+SendSIGKILL=no
+Restart=no
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=calfit-demo-reset
