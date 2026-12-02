@@ -33,7 +33,13 @@ class GoogleCalendarOAuthStateTest {
   void prepareOAuthStateService() {
     service =
         new GoogleCalendarOAuthStateService(
-            repository, membership, clock, "synthetic-client", REDIRECT);
+            repository,
+            membership,
+            clock,
+            "synthetic-client",
+            REDIRECT,
+            org.mockito.Mockito.mock(
+                com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard.class));
     when(membership.requireCurrentTenant(3L)).thenReturn("A");
     when(repository.save(any()))
         .thenAnswer(

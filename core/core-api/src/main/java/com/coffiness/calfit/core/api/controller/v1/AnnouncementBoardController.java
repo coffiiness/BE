@@ -65,6 +65,7 @@ public class AnnouncementBoardController {
 
   /* 공지사항 삭제 */
   @DeleteMapping("/{id}")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<?> delete(@AuthenticationPrincipal SecurityUser user, @PathVariable Long id) {
     Long userId = (user != null) ? user.userId() : null;
     announcementBoardFacade.deleteAnnouncement(userId, id);

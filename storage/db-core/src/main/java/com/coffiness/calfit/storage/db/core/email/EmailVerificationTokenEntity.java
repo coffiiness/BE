@@ -46,6 +46,12 @@ public class EmailVerificationTokenEntity {
     this.verified = true;
   }
 
+  public void rotate(String token, LocalDateTime expiresAt) {
+    this.token = token;
+    this.expiresAt = expiresAt;
+    this.verified = false;
+  }
+
   public boolean isExpired(LocalDateTime now) {
     return this.expiresAt.isBefore(now);
   }

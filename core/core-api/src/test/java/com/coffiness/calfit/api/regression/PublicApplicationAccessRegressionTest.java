@@ -48,6 +48,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -56,7 +58,10 @@ import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.*;
 
-/** Real filters/controllers/services and local H2; only outbound side effects are mocked. */
+/**
+ * Real filters/controllers/services and local H2 or pinned test MySQL; only outbound side effects
+ * are mocked.
+ */
 @CalfitApiTest
 @AutoConfigureMockMvc
 @ActiveProfiles("local")
@@ -90,13 +95,35 @@ class PublicApplicationAccessRegressionTest {
   private Fixture demo;
   private Fixture normal;
 
+  @DynamicPropertySource
+  static void isolatedMySql(DynamicPropertyRegistry properties) {
+    String url = System.getenv("CALFIT_DEMO_PUBLIC_MYSQL_URL");
+    if (url != null) {
+      if (!url.startsWith(
+          "jdbc:mysql://calfit-demo-safety-mysql-ca848d33:3306/calfit_demo_public_test")) {
+        throw new IllegalArgumentException(
+            "Only the dedicated public-policy test MySQL is permitted");
+      }
+      properties.add("storage.datasource.core.driver-class-name", () -> "com.mysql.cj.jdbc.Driver");
+      properties.add("storage.datasource.core.jdbc-url", () -> url);
+      properties.add("storage.datasource.core.username", () -> "root");
+      properties.add(
+          "storage.datasource.core.password", () -> System.getenv("CALFIT_DEMO_MYSQL_PASSWORD"));
+    }
+  }
+
   @BeforeEach
   void seedLocalFixtures() {
     assertThat(
             jdbc.execute(
                 (org.springframework.jdbc.core.ConnectionCallback<String>)
                     connection -> connection.getMetaData().getURL()))
-        .startsWith("jdbc:h2:mem:");
+        .satisfiesAnyOf(
+            value -> assertThat(value).startsWith("jdbc:h2:mem:"),
+            value ->
+                assertThat(value)
+                    .startsWith(
+                        "jdbc:mysql://calfit-demo-safety-mysql-ca848d33:3306/calfit_demo_public_test"));
     demo = seed(DEMO);
     normal = seed(UUID.randomUUID().toString());
     clearInvocations(storage, presigner, email, events);
@@ -227,7 +254,7 @@ class PublicApplicationAccessRegressionTest {
               () ->
                   applicationService.create(
                       applicationRequest(demo, demo.applicant(), demo.applicantEmail()),
-                      demo.applicant()));
+                      new SecurityUser(demo.applicant(), demo.applicantEmail(), "APPLICANT")));
           TenantContext.setTenantId(DEMO);
           forbidden(() -> applicantService.signUp("new@example.invalid", PASSWORD, "가상 지원자"));
           forbidden(() -> applicantService.login(demo.applicantEmail(), PASSWORD));
@@ -557,14 +584,21 @@ class PublicApplicationAccessRegressionTest {
 
   private Map<String, List<String>> snapshot() {
     Map<String, List<String>> result = new TreeMap<>();
+    String product =
+        jdbc.execute(
+            (org.springframework.jdbc.core.ConnectionCallback<String>)
+                c -> c.getMetaData().getDatabaseProductName());
+    String schema = "MySQL".equals(product) ? "DATABASE()" : "'PUBLIC'";
     // Scheduler lease bookkeeping is independent of applicant business data.
     for (String table :
         jdbc.queryForList(
-            "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA='PUBLIC' AND TABLE_TYPE='BASE TABLE' AND TABLE_NAME <> 'SHEDLOCK'",
+            "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA="
+                + schema
+                + " AND TABLE_TYPE='BASE TABLE' AND UPPER(TABLE_NAME) <> 'SHEDLOCK'",
             String.class)) {
       List<String> rows =
           jdbc.query(
-              "SELECT * FROM \"" + table + "\"",
+              "SELECT * FROM `" + table + "`",
               (rs, index) -> {
                 List<String> values = new ArrayList<>();
                 for (int column = 1; column <= rs.getMetaData().getColumnCount(); column++) {

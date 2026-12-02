@@ -11,6 +11,7 @@ import com.coffiness.calfit.storage.db.core.automation.AutomationRuleRepository;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentRepository;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentStageRepository;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -59,6 +60,7 @@ public class AutomationRuleService {
   @Transactional
   public AutomationRuleResponse createRule(
       Long recruitmentId, AutomationRuleUpsertRequest request) {
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     requireTenant();
     validateRequest(recruitmentId, request);
     ensureNoDuplicate(
@@ -83,6 +85,7 @@ public class AutomationRuleService {
 
   @Transactional
   public AutomationRuleResponse updateRule(Long ruleId, AutomationRuleUpsertRequest request) {
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     requireTenant();
     if (ruleId == null) {
       throw new CoreException(ErrorType.VALIDATION_ERROR);
@@ -111,6 +114,7 @@ public class AutomationRuleService {
 
   @Transactional
   public void deleteRule(Long ruleId) {
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     requireTenant();
     if (ruleId == null) {
       throw new CoreException(ErrorType.VALIDATION_ERROR);
@@ -233,4 +237,6 @@ public class AutomationRuleService {
       throw new CoreException(ErrorType.VALIDATION_ERROR);
     }
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

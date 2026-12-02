@@ -3,6 +3,7 @@ package com.coffiness.calfit.domain;
 import com.coffiness.calfit.storage.db.core.calendar.GoogleCalendarOAuthStateEntity;
 import com.coffiness.calfit.storage.db.core.calendar.GoogleCalendarOAuthStateRepository;
 import com.coffiness.calfit.storage.db.core.member.ActiveMembershipPolicy;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
 import java.net.URLEncoder;
@@ -35,7 +36,9 @@ public class GoogleCalendarOAuthStateService {
       ActiveMembershipPolicy membershipPolicy,
       Clock clock,
       @Value("${spring.security.oauth2.client.registration.google.client-id}") String clientId,
-      @Value("${calendar.google-sync.allowed-redirect-uris}") String allowedRedirectUris) {
+      @Value("${calendar.google-sync.allowed-redirect-uris}") String allowedRedirectUris,
+      DemoWorkspaceGuard demoWorkspaceGuard) {
+    this.demoWorkspaceGuard = demoWorkspaceGuard;
     this.repository = repository;
     this.membershipPolicy = membershipPolicy;
     this.clock = clock;
@@ -49,6 +52,7 @@ public class GoogleCalendarOAuthStateService {
 
   @Transactional
   public Authorization issue(Long userId, String redirectUri) {
+    demoWorkspaceGuard.requireAccountChange(userId);
     membershipPolicy.lockUser(userId);
     String workspaceId = membershipPolicy.requireCurrentTenant(userId);
     requireAllowedRedirect(redirectUri);
@@ -77,6 +81,7 @@ public class GoogleCalendarOAuthStateService {
   // Commit consumption before exchanging the code: an upstream failure cannot revive state.
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public String consume(Long userId, String state, String redirectUri) {
+    demoWorkspaceGuard.requireAccountChange(userId);
     requireAllowedRedirect(redirectUri);
     if (state == null || !state.matches("[a-f0-9]{64}")) throw invalidState();
     // Use the same lock order as membership departure and state invalidation.
@@ -129,4 +134,6 @@ public class GoogleCalendarOAuthStateService {
       return "Authorization[expiresInSeconds=" + expiresInSeconds + "]";
     }
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

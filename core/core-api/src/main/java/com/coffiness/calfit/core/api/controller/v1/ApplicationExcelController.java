@@ -1,15 +1,11 @@
 package com.coffiness.calfit.core.api.controller.v1;
 
-import com.coffiness.calfit.core.enums.EntityStatus;
 import com.coffiness.calfit.core.enums.InterviewStatus;
-import com.coffiness.calfit.storage.db.core.application.ApplicationEntity;
-import com.coffiness.calfit.storage.db.core.application.ApplicationRepository;
+import com.coffiness.calfit.domain.application.ApplicationService;
+import com.coffiness.calfit.storage.db.core.application.ApplicationExportRow;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
-import com.coffiness.calfit.storage.db.core.interview.InterviewScheduleApplicantEntity;
 import com.coffiness.calfit.storage.db.core.interview.InterviewScheduleApplicantRepository;
-import com.coffiness.calfit.storage.db.core.interview.InterviewScheduleEntity;
-import com.coffiness.calfit.storage.db.core.interview.InterviewScheduleRepository;
-import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentEntity;
+import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentExportRow;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentRepository;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentStageEntity;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentStageRepository;
@@ -17,6 +13,7 @@ import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
 import com.coffiness.calfit.support.security.jwt.SecurityUser;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -64,10 +61,10 @@ public class ApplicationExcelController {
   private static final String EMPTY_CELL = "-";
   private static final String[] EXCEL_HEADERS = {"지원자명", "이메일", "공고", "진행 상태", "다음 일정", "지원일"};
 
-  private final ApplicationRepository applicationRepository;
+  private final ApplicationService applicationService;
+  private final com.coffiness.calfit.support.security.abuse.ExcelAdmission admission;
   private final RecruitmentRepository recruitmentRepository;
   private final RecruitmentStageRepository recruitmentStageRepository;
-  private final InterviewScheduleRepository interviewScheduleRepository;
   private final InterviewScheduleApplicantRepository interviewScheduleApplicantRepository;
 
   @GetMapping({"/api/v1/applications/excel", "/api/v1/applications/export"})
@@ -84,79 +81,82 @@ public class ApplicationExcelController {
       throw new CoreException(ErrorType.UNAUTHORIZED);
     }
 
-    ApplicantExportFilter filter =
-        ApplicantExportFilter.of(keyword, search, status, stageId, job, jobId, recruitmentId);
-    List<ApplicationEntity> entities = applicationRepository.findByStatus(EntityStatus.ACTIVE);
+    try (var lease = admission.enter(user.userId())) {
+      ApplicantExportFilter filter =
+          ApplicantExportFilter.of(keyword, search, status, stageId, job, jobId, recruitmentId);
+      List<ApplicationExportRow> entities =
+          applicationService.readableApplicationsForExport(user, admission.maximumRows());
 
-    Map<Long, RecruitmentEntity> recruitmentMap = buildRecruitmentMap(entities);
-    Map<Long, RecruitmentStageEntity> stageMap = buildStageMap(entities);
+      Map<Long, RecruitmentExportRow> recruitmentMap = buildRecruitmentMap(entities);
+      Map<Long, RecruitmentStageEntity> stageMap = buildStageMap(entities);
 
-    List<ApplicationEntity> filteredEntities =
-        entities.stream()
-            .filter(entity -> matchesKeyword(entity, filter.searchKeyword()))
-            .filter(
-                entity -> matchesRecruitment(entity, recruitmentMap, filter.recruitmentFilter()))
-            .filter(entity -> matchesStage(entity, stageMap, filter.stageFilter()))
-            .collect(Collectors.toList());
+      List<ApplicationExportRow> filteredEntities =
+          entities.stream()
+              .filter(entity -> matchesKeyword(entity, filter.searchKeyword()))
+              .filter(
+                  entity -> matchesRecruitment(entity, recruitmentMap, filter.recruitmentFilter()))
+              .filter(entity -> matchesStage(entity, stageMap, filter.stageFilter()))
+              .collect(Collectors.toList());
 
-    Map<String, LocalDateTime> nextScheduleMap = buildNextScheduleMap(filteredEntities);
+      Map<String, LocalDateTime> nextScheduleMap = buildNextScheduleMap(filteredEntities);
 
-    try (Workbook workbook = new XSSFWorkbook();
-        ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-      Sheet sheet = workbook.createSheet(WorkbookUtil.createSafeSheetName(EXCEL_SHEET_NAME));
-      CellStyle headerStyle = createHeaderStyle(workbook);
+      try (Workbook workbook = new XSSFWorkbook();
+          ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+        Sheet sheet = workbook.createSheet(WorkbookUtil.createSafeSheetName(EXCEL_SHEET_NAME));
+        CellStyle headerStyle = createHeaderStyle(workbook);
 
-      Row headerRow = sheet.createRow(0);
-      for (int i = 0; i < EXCEL_HEADERS.length; i++) {
-        Cell cell = headerRow.createCell(i);
-        cell.setCellValue(EXCEL_HEADERS[i]);
-        cell.setCellStyle(headerStyle);
+        Row headerRow = sheet.createRow(0);
+        for (int i = 0; i < EXCEL_HEADERS.length; i++) {
+          Cell cell = headerRow.createCell(i);
+          cell.setCellValue(EXCEL_HEADERS[i]);
+          cell.setCellStyle(headerStyle);
+        }
+
+        int rowIndex = 1;
+        for (ApplicationExportRow entity : filteredEntities) {
+          RecruitmentExportRow recruitment = recruitmentMap.get(entity.getRecruitmentId());
+          RecruitmentStageEntity stage = stageMap.get(entity.getRecruitmentProcessId());
+
+          Row row = sheet.createRow(rowIndex++);
+          row.createCell(0).setCellValue(defaultCell(entity.getName()));
+          row.createCell(1).setCellValue(defaultCell(entity.getEmail()));
+          row.createCell(2)
+              .setCellValue(recruitment != null ? defaultCell(recruitment.getTitle()) : EMPTY_CELL);
+          row.createCell(3)
+              .setCellValue(stage != null ? defaultCell(stage.getStageName()) : EMPTY_CELL);
+          row.createCell(4)
+              .setCellValue(
+                  formatDateTime(
+                      nextScheduleMap.get(
+                          buildScheduleKey(entity.getApplicantId(), entity.getRecruitmentId()))));
+          row.createCell(5).setCellValue(formatDate(entity.getCreatedAt()));
+        }
+
+        for (int i = 0; i < EXCEL_HEADERS.length; i++) {
+          sheet.autoSizeColumn(i);
+        }
+
+        workbook.write(out);
+
+        String filename =
+            "applicants-"
+                + LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
+                + "-"
+                + System.currentTimeMillis() % 1_000_000
+                + ".xlsx";
+        String encodedFilename =
+            URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20");
+
+        return ResponseEntity.ok()
+            .header(
+                HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"" + filename + "\"; filename*=UTF-8''" + encodedFilename)
+            .contentType(MediaType.parseMediaType(EXCEL_CONTENT_TYPE))
+            .body(out.toByteArray());
+      } catch (IOException e) {
+        log.error("Failed to export applicants excel", e);
+        return ResponseEntity.internalServerError().build();
       }
-
-      int rowIndex = 1;
-      for (ApplicationEntity entity : filteredEntities) {
-        RecruitmentEntity recruitment = recruitmentMap.get(entity.getRecruitmentId());
-        RecruitmentStageEntity stage = stageMap.get(entity.getRecruitmentProcessId());
-
-        Row row = sheet.createRow(rowIndex++);
-        row.createCell(0).setCellValue(defaultCell(entity.getName()));
-        row.createCell(1).setCellValue(defaultCell(entity.getEmail()));
-        row.createCell(2)
-            .setCellValue(recruitment != null ? defaultCell(recruitment.getTitle()) : EMPTY_CELL);
-        row.createCell(3)
-            .setCellValue(stage != null ? defaultCell(stage.getStageName()) : EMPTY_CELL);
-        row.createCell(4)
-            .setCellValue(
-                formatDateTime(
-                    nextScheduleMap.get(
-                        buildScheduleKey(entity.getApplicantId(), entity.getRecruitmentId()))));
-        row.createCell(5).setCellValue(formatDate(entity.getCreatedAt()));
-      }
-
-      for (int i = 0; i < EXCEL_HEADERS.length; i++) {
-        sheet.autoSizeColumn(i);
-      }
-
-      workbook.write(out);
-
-      String filename =
-          "applicants-"
-              + LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
-              + "-"
-              + System.currentTimeMillis() % 1_000_000
-              + ".xlsx";
-      String encodedFilename =
-          URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20");
-
-      return ResponseEntity.ok()
-          .header(
-              HttpHeaders.CONTENT_DISPOSITION,
-              "attachment; filename=\"" + filename + "\"; filename*=UTF-8''" + encodedFilename)
-          .contentType(MediaType.parseMediaType(EXCEL_CONTENT_TYPE))
-          .body(out.toByteArray());
-    } catch (Exception e) {
-      log.error("Failed to export applicants excel", e);
-      return ResponseEntity.internalServerError().build();
     }
   }
 
@@ -170,25 +170,27 @@ public class ApplicationExcelController {
     return headerStyle;
   }
 
-  private Map<Long, RecruitmentEntity> buildRecruitmentMap(List<ApplicationEntity> entities) {
+  private Map<Long, RecruitmentExportRow> buildRecruitmentMap(List<ApplicationExportRow> entities) {
     List<Long> recruitmentIds =
         entities.stream()
-            .map(ApplicationEntity::getRecruitmentId)
+            .map(ApplicationExportRow::getRecruitmentId)
             .distinct()
             .collect(Collectors.toList());
     if (recruitmentIds.isEmpty()) {
       return Map.of();
     }
 
-    return recruitmentRepository.findAllById(recruitmentIds).stream()
+    return recruitmentRepository
+        .findExportRows(TenantContext.getTenantId(), recruitmentIds)
+        .stream()
         .collect(
-            Collectors.toMap(RecruitmentEntity::getId, recruitment -> recruitment, (a, b) -> a));
+            Collectors.toMap(RecruitmentExportRow::getId, recruitment -> recruitment, (a, b) -> a));
   }
 
-  private Map<Long, RecruitmentStageEntity> buildStageMap(List<ApplicationEntity> entities) {
+  private Map<Long, RecruitmentStageEntity> buildStageMap(List<ApplicationExportRow> entities) {
     List<Long> stageIds =
         entities.stream()
-            .map(ApplicationEntity::getRecruitmentProcessId)
+            .map(ApplicationExportRow::getRecruitmentProcessId)
             .distinct()
             .collect(Collectors.toList());
     if (stageIds.isEmpty()) {
@@ -199,74 +201,29 @@ public class ApplicationExcelController {
         .collect(Collectors.toMap(RecruitmentStageEntity::getId, stage -> stage, (a, b) -> a));
   }
 
-  private Map<String, LocalDateTime> buildNextScheduleMap(List<ApplicationEntity> entities) {
+  private Map<String, LocalDateTime> buildNextScheduleMap(List<ApplicationExportRow> entities) {
     String tenantId = TenantContext.getTenantId();
-    if (tenantId == null || tenantId.isBlank() || entities.isEmpty()) {
-      return Map.of();
-    }
-
-    List<Long> applicantIds =
-        entities.stream()
-            .map(ApplicationEntity::getApplicantId)
-            .distinct()
-            .collect(Collectors.toList());
-    List<InterviewScheduleApplicantEntity> scheduleApplicants =
-        interviewScheduleApplicantRepository.findAllByTenantIdAndApplicantIdIn(
-            tenantId, applicantIds);
-    if (scheduleApplicants.isEmpty()) {
-      return Map.of();
-    }
-
-    List<Long> scheduleIds =
-        scheduleApplicants.stream()
-            .map(InterviewScheduleApplicantEntity::getInterviewScheduleId)
-            .distinct()
-            .collect(Collectors.toList());
-    if (scheduleIds.isEmpty()) {
-      return Map.of();
-    }
-
-    LocalDateTime now = LocalDateTime.now();
-    Map<Long, InterviewScheduleEntity> scheduleMap =
-        interviewScheduleRepository.findAllById(scheduleIds).stream()
-            .filter(schedule -> schedule.getInterviewStatus() != InterviewStatus.CANCELLED)
-            .filter(schedule -> !schedule.getScheduledAt().isBefore(now))
-            .collect(
-                Collectors.toMap(
-                    InterviewScheduleEntity::getId, schedule -> schedule, (a, b) -> a));
-
-    Map<Long, List<Long>> scheduleIdsByApplicantId =
-        scheduleApplicants.stream()
-            .collect(
-                Collectors.groupingBy(
-                    InterviewScheduleApplicantEntity::getApplicantId,
-                    Collectors.mapping(
-                        InterviewScheduleApplicantEntity::getInterviewScheduleId,
-                        Collectors.toList())));
-
-    Map<String, LocalDateTime> nextScheduleMap = new HashMap<>();
-    for (ApplicationEntity entity : entities) {
-      LocalDateTime nextSchedule =
-          scheduleIdsByApplicantId.getOrDefault(entity.getApplicantId(), List.of()).stream()
-              .map(scheduleMap::get)
-              .filter(Objects::nonNull)
-              .filter(
-                  schedule ->
-                      Objects.equals(schedule.getRecruitmentId(), entity.getRecruitmentId()))
-              .map(InterviewScheduleEntity::getScheduledAt)
-              .min(LocalDateTime::compareTo)
-              .orElse(null);
-
-      if (nextSchedule != null) {
-        nextScheduleMap.put(
-            buildScheduleKey(entity.getApplicantId(), entity.getRecruitmentId()), nextSchedule);
-      }
-    }
-
-    return nextScheduleMap;
+    if (tenantId == null || tenantId.isBlank() || entities.isEmpty()) return Map.of();
+    var rows =
+        interviewScheduleApplicantRepository.findNextExportSchedules(
+            tenantId,
+            entities.stream().map(ApplicationExportRow::getApplicantId).distinct().toList(),
+            entities.stream().map(ApplicationExportRow::getRecruitmentId).distinct().toList(),
+            InterviewStatus.CANCELLED,
+            LocalDateTime.now(),
+            org.springframework.data.domain.PageRequest.of(0, admission.maximumRows() + 1));
+    if (rows.size() > admission.maximumRows())
+      throw new com.coffiness.calfit.support.error.CoreException(
+          com.coffiness.calfit.support.error.ErrorType.CONFLICT, "EXPORT_ROW_LIMIT_EXCEEDED");
+    Map<String, LocalDateTime> result = new HashMap<>();
+    for (var row : rows)
+      result.put(
+          buildScheduleKey(((Number) row[0]).longValue(), ((Number) row[1]).longValue()),
+          (LocalDateTime) row[2]);
+    return result;
   }
 
-  private boolean matchesKeyword(ApplicationEntity entity, String searchKeyword) {
+  private boolean matchesKeyword(ApplicationExportRow entity, String searchKeyword) {
     if (searchKeyword == null) {
       return true;
     }
@@ -279,14 +236,14 @@ public class ApplicationExcelController {
   }
 
   private boolean matchesRecruitment(
-      ApplicationEntity entity,
-      Map<Long, RecruitmentEntity> recruitmentMap,
+      ApplicationExportRow entity,
+      Map<Long, RecruitmentExportRow> recruitmentMap,
       RecruitmentFilter recruitmentFilter) {
     if (recruitmentFilter == null) {
       return true;
     }
 
-    RecruitmentEntity recruitment = recruitmentMap.get(entity.getRecruitmentId());
+    RecruitmentExportRow recruitment = recruitmentMap.get(entity.getRecruitmentId());
     if (recruitment == null) {
       return false;
     }
@@ -302,7 +259,7 @@ public class ApplicationExcelController {
   }
 
   private boolean matchesStage(
-      ApplicationEntity entity,
+      ApplicationExportRow entity,
       Map<Long, RecruitmentStageEntity> stageMap,
       StageFilter stageFilter) {
     if (stageFilter == null) {

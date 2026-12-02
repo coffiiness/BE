@@ -1,6 +1,7 @@
 package com.coffiness.calfit.domain.billing.subscription;
 
 import com.coffiness.calfit.core.enums.SubscriptionStatus;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
 import java.util.List;
@@ -40,11 +41,15 @@ public class SubscriptionService {
 
   @Transactional
   public Subscription activate(Long subscriptionId) {
+    demoWorkspaceGuard.requireWorkspaceChange(getById(subscriptionId).workspaceId());
     return subscriptionStore.updateStatus(subscriptionId, SubscriptionStatus.ACTIVE);
   }
 
   @Transactional
   public void cancel(Long subscriptionId) {
+    demoWorkspaceGuard.requireWorkspaceChange(getById(subscriptionId).workspaceId());
     subscriptionStore.cancel(subscriptionId);
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

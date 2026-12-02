@@ -1,5 +1,6 @@
 package com.coffiness.calfit.domain.workspace.group;
 
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
 import java.util.List;
@@ -40,6 +41,7 @@ public class GroupService {
 
   @Transactional
   public void removeGroup(Long groupId) {
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     groupStore.remove(groupId);
   }
 
@@ -47,4 +49,6 @@ public class GroupService {
   public Map<Long, String> getGroupNameMap(List<Long> groupIds) {
     return groupReader.getGroupNameMap(groupIds);
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

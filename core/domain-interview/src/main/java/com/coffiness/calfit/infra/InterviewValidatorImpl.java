@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 public class InterviewValidatorImpl implements InterviewValidator {
 
   private final InterviewReader interviewReader;
+  private final com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard demoWorkspaceGuard;
 
   @Override
   public void validateHrMember(Long userId) {
@@ -36,6 +37,8 @@ public class InterviewValidatorImpl implements InterviewValidator {
       List<Long> applicantIds,
       LocalDateTime scheduledAt,
       Integer durationMinutes) {
+    demoWorkspaceGuard.requireBatchSize(interviewerIds);
+    demoWorkspaceGuard.requireBatchSize(applicantIds);
     if (recruitmentId == null
         || recruitmentStageId == null
         || round == null

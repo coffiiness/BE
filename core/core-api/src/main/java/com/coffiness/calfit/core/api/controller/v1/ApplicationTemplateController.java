@@ -4,6 +4,7 @@ import com.coffiness.calfit.api.v1.response.ApplicationTemplateListResponse;
 import com.coffiness.calfit.core.enums.EntityStatus;
 import com.coffiness.calfit.core.enums.MemberType;
 import com.coffiness.calfit.core.support.response.ApiResponse;
+import com.coffiness.calfit.domain.applicationTemplate.ApplicationTemplateMutationService;
 import com.coffiness.calfit.domain.workspace.member.Member;
 import com.coffiness.calfit.domain.workspace.member.MemberReader;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
@@ -46,6 +47,7 @@ public class ApplicationTemplateController {
   private final RecruitmentRepository recruitmentRepository;
   private final ObjectMapper objectMapper;
   private final MemberReader memberReader;
+  private final ApplicationTemplateMutationService mutations;
 
   @GetMapping("/api/v1/application-templates")
   public ApiResponse<List<ApplicationTemplateListResponse>> getApplicationTemplates() {
@@ -100,6 +102,7 @@ public class ApplicationTemplateController {
   }
 
   @PutMapping("/api/v1/application-templates/{templateId}")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   @Transactional
   public ApiResponse<ApplicationTemplateListResponse> updateApplicationTemplate(
       @AuthenticationPrincipal SecurityUser user,
@@ -107,18 +110,18 @@ public class ApplicationTemplateController {
       @RequestBody ApplicationTemplateWriteRequest request) {
     validateHrUser(user);
 
-    ApplicationTemplateEntity template =
-        applicationTemplateRepository
-            .findActiveById(templateId)
-            .orElseThrow(() -> new CoreException(ErrorType.NOT_FOUND));
-
     String templateName = request.resolveTemplateName();
     if (!StringUtils.hasText(templateName)) {
       throw new CoreException(ErrorType.VALIDATION_ERROR);
     }
 
-    template.updateTemplate(templateName, request.toFormFieldsJson(objectMapper));
-    request.resolveRequestedUseStatus().ifPresent(template::updateUseStatus);
+    ApplicationTemplateEntity template =
+        mutations.update(
+            user,
+            templateId,
+            templateName,
+            request.toFormFieldsJson(objectMapper),
+            request.resolveRequestedUseStatus());
 
     Long recruitmentCount =
         getRecruitmentCountByTemplateId(List.of(templateId)).getOrDefault(templateId, 0L);
@@ -126,6 +129,7 @@ public class ApplicationTemplateController {
   }
 
   @PutMapping("/api/v1/workspaces/{workspaceId}/application-templates/{templateId}")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   @Transactional
   public ApiResponse<ApplicationTemplateListResponse> updateApplicationTemplateByWorkspace(
       @AuthenticationPrincipal SecurityUser user,
@@ -136,6 +140,7 @@ public class ApplicationTemplateController {
   }
 
   @PatchMapping("/api/v1/application-templates/{templateId}/status")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   @Transactional
   public ApiResponse<ApplicationTemplateListResponse> updateApplicationTemplateStatus(
       @AuthenticationPrincipal SecurityUser user,
@@ -143,16 +148,11 @@ public class ApplicationTemplateController {
       @RequestBody ApplicationTemplateStatusRequest request) {
     validateHrUser(user);
 
-    ApplicationTemplateEntity template =
-        applicationTemplateRepository
-            .findActiveById(templateId)
-            .orElseThrow(() -> new CoreException(ErrorType.NOT_FOUND));
-
     boolean inUse =
         request
             .resolveRequestedUseStatus()
             .orElseThrow(() -> new CoreException(ErrorType.VALIDATION_ERROR));
-    template.updateUseStatus(inUse);
+    ApplicationTemplateEntity template = mutations.updateUseStatus(user, templateId, inUse);
 
     Long recruitmentCount =
         getRecruitmentCountByTemplateId(List.of(templateId)).getOrDefault(templateId, 0L);
@@ -160,6 +160,7 @@ public class ApplicationTemplateController {
   }
 
   @PatchMapping("/api/v1/workspaces/{workspaceId}/application-templates/{templateId}/status")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   @Transactional
   public ApiResponse<ApplicationTemplateListResponse> updateApplicationTemplateStatusByWorkspace(
       @AuthenticationPrincipal SecurityUser user,
@@ -170,27 +171,18 @@ public class ApplicationTemplateController {
   }
 
   @DeleteMapping("/api/v1/application-templates/{templateId}")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   @Transactional
   public ApiResponse<Void> deleteApplicationTemplate(
       @AuthenticationPrincipal SecurityUser user, @PathVariable Long templateId) {
     validateHrUser(user);
 
-    ApplicationTemplateEntity template =
-        applicationTemplateRepository
-            .findActiveById(templateId)
-            .orElseThrow(() -> new CoreException(ErrorType.NOT_FOUND));
-
-    Long recruitmentCount =
-        getRecruitmentCountByTemplateId(List.of(templateId)).getOrDefault(templateId, 0L);
-    if (recruitmentCount > 0) {
-      throw new CoreException(ErrorType.VALIDATION_ERROR);
-    }
-
-    template.deleted();
+    mutations.delete(user, templateId);
     return ApiResponse.success(null);
   }
 
   @DeleteMapping("/api/v1/workspaces/{workspaceId}/application-templates/{templateId}")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   @Transactional
   public ApiResponse<Void> deleteApplicationTemplateByWorkspace(
       @AuthenticationPrincipal SecurityUser user,
@@ -244,7 +236,7 @@ public class ApplicationTemplateController {
         template.getUpdatedAt().format(DATE_FORMATTER),
         used ? STATUS_IN_USE : STATUS_UNUSED,
         used,
-        recruitmentCount == null ? 0L : recruitmentCount,
+        java.util.Objects.requireNonNullElse(recruitmentCount, 0L),
         template.getFormFields());
   }
 

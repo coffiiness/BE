@@ -16,6 +16,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+@com.coffiness.calfit.support.security.DemoRestrictedAction
 @RestController
 @RequestMapping("/api/v1/admin/costs")
 @RequiredArgsConstructor
@@ -77,6 +78,7 @@ public class AdminCostController {
   }
 
   @DeleteMapping("/{id}")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<?> deleteCost(@PathVariable Long id) {
     costService.delete(id);
     return ApiResponse.success();
@@ -93,7 +95,7 @@ public class AdminCostController {
   private CostCategory parseCategory(String category) {
     if (category == null || category.isBlank()) return null;
     try {
-      return CostCategory.valueOf(category.toUpperCase());
+      return CostCategory.valueOf(category.toUpperCase(java.util.Locale.ROOT));
     } catch (IllegalArgumentException e) {
       return null;
     }

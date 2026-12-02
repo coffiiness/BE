@@ -12,6 +12,7 @@ import com.coffiness.calfit.domain.workspace.member.Member;
 import com.coffiness.calfit.domain.workspace.member.MemberReader;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
 import com.coffiness.calfit.storage.db.core.member.ActiveMembershipPolicy;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.error.CoreException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,6 +40,7 @@ public class CalendarConnectFacade {
 
   @Transactional
   public String connectGoogleCalendar(long userId, String authCode, String redirectUri) {
+    demoWorkspaceGuard.requireAccountChange(userId);
     membershipPolicy.lockUser(userId);
     Member member = validateAndGetMember(userId);
     String workspaceName = resolveWorkspaceName(member.workspaceId());
@@ -49,6 +51,7 @@ public class CalendarConnectFacade {
 
   @Transactional
   public void syncGoogleCalendar(long userId) {
+    demoWorkspaceGuard.requireAccountChange(userId);
     membershipPolicy.lockUser(userId);
     Member member = validateAndGetMember(userId);
 
@@ -144,6 +147,7 @@ public class CalendarConnectFacade {
 
   @Transactional
   public void disconnectGoogleCalendar(long userId) {
+    demoWorkspaceGuard.requireAccountChange(userId);
     membershipPolicy.lockUser(userId);
     validateAndGetMember(userId);
     lifecycle.disconnectUser(userId);
@@ -169,4 +173,6 @@ public class CalendarConnectFacade {
   private boolean hasText(String value) {
     return value != null && !value.isBlank();
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

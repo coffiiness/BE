@@ -1,5 +1,6 @@
 package com.coffiness.calfit.storage.db.core.applicant;
 
+import com.coffiness.calfit.core.enums.EntityStatus;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.util.List;
@@ -9,6 +10,8 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.QueryHints;
 
 public interface ApplicantRepository extends JpaRepository<ApplicantEntity, Long> {
+
+  boolean existsByIdAndTenantIdAndStatus(Long id, String tenantId, EntityStatus status);
 
   Optional<ApplicantEntity> findByEmail(String email);
 

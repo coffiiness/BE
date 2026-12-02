@@ -1,6 +1,7 @@
 package com.coffiness.calfit.domain.notification;
 
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
 import java.util.List;
@@ -14,6 +15,7 @@ public class NotificationService {
 
   private final NotificationReader notificationReader;
   private final NotificationStore notificationStore;
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 
   @Transactional(readOnly = true)
   public NotificationPage getRecentNotifications(Long recipientUserId, int page, int size) {
@@ -73,11 +75,15 @@ public class NotificationService {
 
   @Transactional
   public void delete(Long recipientUserId, Long notificationId) {
+    demoWorkspaceGuard.requireAccountChange(recipientUserId);
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     notificationStore.delete(currentTenantId(), recipientUserId, notificationId);
   }
 
   @Transactional
   public void deleteAll(Long recipientUserId) {
+    demoWorkspaceGuard.requireAccountChange(recipientUserId);
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     notificationStore.deleteAll(currentTenantId(), recipientUserId);
   }
 

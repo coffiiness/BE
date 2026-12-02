@@ -58,7 +58,7 @@ public class RecruitmentApiDocs extends RestDocsTest {
   private final RecruitmentFacade recruitmentFacade = mock(RecruitmentFacade.class);
   private final RecruitmentController recruitmentController =
       new RecruitmentController(recruitmentFacade);
-  private final SecurityUser mockSecurityUser = new SecurityUser(1L, "hr@calfit.com", "HR");
+  private final SecurityUser mockSecurityUser = new SecurityUser(1L, "hr@calfit.com", "MEMBER");
 
   @BeforeEach
   @Override
@@ -87,7 +87,8 @@ public class RecruitmentApiDocs extends RestDocsTest {
 
   @Test
   void 채용공고_생성_API_문서() throws Exception {
-    when(recruitmentFacade.createRecruitment(anyLong(), any(RecruitmentCreateRequest.class)))
+    when(recruitmentFacade.createRecruitment(
+            any(SecurityUser.class), any(RecruitmentCreateRequest.class)))
         .thenReturn(101L);
 
     mockMvc
@@ -111,7 +112,7 @@ public class RecruitmentApiDocs extends RestDocsTest {
 
   @Test
   void 채용공고_목록_조회_API_문서() throws Exception {
-    when(recruitmentFacade.getRecruitmentList(anyLong(), any(), any()))
+    when(recruitmentFacade.getRecruitmentList(any(SecurityUser.class), any(), any()))
         .thenReturn(List.of(mockRecruitmentListInfo()));
 
     mockMvc
@@ -143,7 +144,7 @@ public class RecruitmentApiDocs extends RestDocsTest {
 
   @Test
   void 채용공고_상세_조회_API_문서() throws Exception {
-    when(recruitmentFacade.getRecruitmentDetail(anyLong(), anyLong()))
+    when(recruitmentFacade.getRecruitmentDetail(any(SecurityUser.class), anyLong()))
         .thenReturn(mockRecruitmentDetailInfo());
 
     mockMvc
@@ -163,7 +164,7 @@ public class RecruitmentApiDocs extends RestDocsTest {
 
   @Test
   void 채용공고_월간_면접일정_조회_API_문서() throws Exception {
-    when(recruitmentFacade.getInterviewSchedule(anyLong(), anyLong(), anyString()))
+    when(recruitmentFacade.getInterviewSchedule(any(SecurityUser.class), anyLong(), anyString()))
         .thenReturn(List.of(mockInterviewScheduleItem()));
 
     mockMvc
@@ -198,7 +199,8 @@ public class RecruitmentApiDocs extends RestDocsTest {
 
   @Test
   void 채용공고_주간_면접일정_조회_API_문서() throws Exception {
-    when(recruitmentFacade.getWeeklyInterviewSchedules(anyLong(), any(LocalDate.class)))
+    when(recruitmentFacade.getWeeklyInterviewSchedules(
+            any(SecurityUser.class), any(LocalDate.class)))
         .thenReturn(List.of(mockWeeklyInterviewScheduleItem()));
 
     mockMvc
@@ -233,7 +235,7 @@ public class RecruitmentApiDocs extends RestDocsTest {
   @Test
   void 채용공고_수정_API_문서() throws Exception {
     when(recruitmentFacade.updateRecruitment(
-            anyLong(), anyLong(), any(RecruitmentUpdateRequest.class)))
+            any(SecurityUser.class), anyLong(), any(RecruitmentUpdateRequest.class)))
         .thenReturn(mockRecruitmentDetailInfo());
 
     mockMvc
@@ -256,7 +258,7 @@ public class RecruitmentApiDocs extends RestDocsTest {
   @Test
   void 채용공고_면접관_수정_API_문서() throws Exception {
     when(recruitmentFacade.updateRecruitmentInterviewers(
-            anyLong(), anyLong(), any(RecruitmentInterviewersUpdateRequest.class)))
+            any(SecurityUser.class), anyLong(), any(RecruitmentInterviewersUpdateRequest.class)))
         .thenReturn(mockRecruitmentDetailInfo());
 
     RecruitmentInterviewersUpdateRequest request =
@@ -281,7 +283,7 @@ public class RecruitmentApiDocs extends RestDocsTest {
 
   @Test
   void 채용공고_즉시_게시_API_문서() throws Exception {
-    when(recruitmentFacade.publishRecruitment(anyLong(), anyLong()))
+    when(recruitmentFacade.publishRecruitment(any(SecurityUser.class), anyLong()))
         .thenReturn(mockRecruitmentDetailInfo());
 
     mockMvc
@@ -301,7 +303,7 @@ public class RecruitmentApiDocs extends RestDocsTest {
 
   @Test
   void 채용공고_삭제_API_문서() throws Exception {
-    doNothing().when(recruitmentFacade).deleteRecruitment(anyLong(), anyLong());
+    doNothing().when(recruitmentFacade).deleteRecruitment(any(SecurityUser.class), anyLong());
 
     mockMvc
         .perform(

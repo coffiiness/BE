@@ -2,6 +2,7 @@ package com.coffiness.calfit.domain.announcementBoard;
 
 import com.coffiness.calfit.domain.announcementBoard.event.AnnouncementCreatedEvent;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
 import com.coffiness.calfit.support.event.DomainEventPublisher;
@@ -54,6 +55,7 @@ public class AnnouncementBoardService {
   /* 공지사항 삭제 */
   @Transactional
   public void delete(Long id, Long userId) {
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     announcementBoardValidator.validateDeleteRequest(id, userId);
     announcementBoardStore.delete(id);
   }
@@ -65,4 +67,6 @@ public class AnnouncementBoardService {
     }
     return tenantId;
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

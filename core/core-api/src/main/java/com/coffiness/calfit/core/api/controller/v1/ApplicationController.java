@@ -6,12 +6,9 @@ import com.coffiness.calfit.api.v1.response.ApplicationCreateResponse;
 import com.coffiness.calfit.api.v1.response.ApplicationDetailResponse;
 import com.coffiness.calfit.api.v1.response.ApplicationSummaryResponse;
 import com.coffiness.calfit.core.api.request.ApplicationProcessUpdateRequest;
-import com.coffiness.calfit.core.enums.MemberType;
 import com.coffiness.calfit.core.support.response.ApiResponse;
 import com.coffiness.calfit.domain.application.ApplicationService;
 import com.coffiness.calfit.domain.application.KanbanBoard;
-import com.coffiness.calfit.domain.workspace.member.Member;
-import com.coffiness.calfit.domain.workspace.member.MemberReader;
 import com.coffiness.calfit.storage.db.core.config.TenantContext;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentRepository;
 import com.coffiness.calfit.support.error.CoreException;
@@ -35,9 +32,9 @@ public class ApplicationController {
 
   private final ApplicationService applicationService;
   private final RecruitmentRepository recruitmentRepository;
-  private final MemberReader memberReader;
 
   @PostMapping("/api/v1/applications")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<ApplicationCreateResponse> createApplication(
       @AuthenticationPrincipal SecurityUser user,
       @Valid @RequestBody ApplicationCreateRequest request) {
@@ -46,7 +43,7 @@ public class ApplicationController {
     }
     setTenantFromRecruitment(request.recruitmentId());
 
-    Long applicationId = applicationService.create(request, user.userId());
+    Long applicationId = applicationService.create(request, user);
     return ApiResponse.success(new ApplicationCreateResponse(applicationId));
   }
 
@@ -62,12 +59,12 @@ public class ApplicationController {
       throw new CoreException(ErrorType.UNAUTHORIZED);
     }
     if (all) {
-      return ApiResponse.success(applicationService.listAll());
+      return ApiResponse.success(applicationService.listAll(user));
     }
     if (recruitmentId == null) {
       throw new CoreException(ErrorType.VALIDATION_ERROR);
     }
-    return ApiResponse.success(applicationService.listByRecruitment(recruitmentId));
+    return ApiResponse.success(applicationService.listByRecruitment(recruitmentId, user));
   }
 
   @GetMapping("/api/v1/applications/{applicationId}")
@@ -79,7 +76,7 @@ public class ApplicationController {
     if ("APPLICANT".equalsIgnoreCase(user.role())) {
       throw new CoreException(ErrorType.UNAUTHORIZED);
     }
-    return ApiResponse.success(applicationService.getDetail(applicationId));
+    return ApiResponse.success(applicationService.getDetail(applicationId, user));
   }
 
   @PatchMapping("/api/v1/applications/{applicationId}/stage")
@@ -93,9 +90,7 @@ public class ApplicationController {
     if ("APPLICANT".equalsIgnoreCase(user.role())) {
       throw new CoreException(ErrorType.UNAUTHORIZED);
     }
-    validateHrMember(user.userId());
-    return ApiResponse.success(
-        applicationService.updateStage(applicationId, request, user.userId()));
+    return ApiResponse.success(applicationService.updateStage(applicationId, request, user));
   }
 
   @GetMapping("/api/v1/applications/board")
@@ -107,7 +102,7 @@ public class ApplicationController {
     if ("APPLICANT".equalsIgnoreCase(user.role())) {
       throw new CoreException(ErrorType.UNAUTHORIZED);
     }
-    return ApiResponse.success(applicationService.getKanbanBoard(recruitmentId));
+    return ApiResponse.success(applicationService.getKanbanBoard(recruitmentId, user));
   }
 
   @PatchMapping("/api/v1/applications/{applicationId}/process")
@@ -121,8 +116,7 @@ public class ApplicationController {
     if ("APPLICANT".equalsIgnoreCase(user.role())) {
       throw new CoreException(ErrorType.UNAUTHORIZED);
     }
-    validateHrMember(user.userId());
-    applicationService.updateProcess(applicationId, request.recruitmentProcessId(), user.userId());
+    applicationService.updateProcess(applicationId, request.recruitmentProcessId(), user);
     return ApiResponse.success(null);
   }
 
@@ -135,19 +129,5 @@ public class ApplicationController {
             .findTenantIdById(recruitmentId)
             .orElseThrow(() -> new CoreException(ErrorType.NOT_FOUND));
     TenantContext.setTenantId(tenantId);
-  }
-
-  private Member validateHrMember(Long userId) {
-    String tenantId = TenantContext.getTenantId();
-    if (tenantId == null || tenantId.isBlank() || userId == null) {
-      throw new CoreException(ErrorType.UNAUTHORIZED);
-    }
-
-    Member member = memberReader.getMember(tenantId, userId);
-    if (member == null || member.memberType() != MemberType.HR) {
-      throw new CoreException(ErrorType.UNAUTHORIZED);
-    }
-
-    return member;
   }
 }

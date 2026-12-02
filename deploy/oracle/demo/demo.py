@@ -99,9 +99,12 @@ def prepare_password_hashes(plan, passwords):
         passwords.clear()
 
 
-def insert_plan(db, plan, hashes, fail_after=None):
-    ids, order = {}, []
+def insert_plan(db, plan, hashes, fail_after=None, *, existing_ids=None):
+    ids, order = dict(existing_ids or {}), []
     for number, node in enumerate(plan["nodes"], 1):
+        if node["key"] in ids:
+            order.append([node["table"], ids[node["key"]]])
+            continue
         values = {}
         for key, value in node["values"].items():
             if isinstance(value, tuple) and value[0] == "ref":
@@ -211,11 +214,15 @@ def dashboard_queries(db, tenant, anchor):
 
 
 def execute(db, args):
+    from reset import execute_reset, assert_no_pending_reset
+    if args.command == "reset":
+        return execute_reset(db, args, sys.modules[__name__])
     contract = load_contract()
     target = binding(db)
     check_target(args, target)
     schema_check(db, contract)
     path = Path(args.state_dir).resolve() / (args.dataset + ".json")
+    assert_no_pending_reset(path)
     if args.command in {"precheck", "dry-run", "verify"}:
         manifest = read_manifest(path, args, target, contract)
         plan = plan_for(args, manifest)
@@ -242,6 +249,7 @@ def execute(db, args):
     require(query(db, "SELECT GET_LOCK(%s, 0) AS ok", (lock_name,))[0]["ok"] == 1, "같은 데이터셋의 다른 작업이 실행 중입니다.")
     try:
         with local_lock(path):
+            assert_no_pending_reset(path)
             # 두 잠금 획득 이후 읽은 파일만 사용한다. 대기 전 상태는 재사용하지 않는다.
             manifest = read_manifest(path, args, target, contract)
             if args.command == "apply" and manifest and manifest["phase"] == "PREPARED":
@@ -337,7 +345,7 @@ def execute(db, args):
 
 def parser():
     result = argparse.ArgumentParser(description="CalFit 독립형 시연 데이터 생성/검증/정리")
-    result.add_argument("command", choices=["precheck", "dry-run", "apply", "verify", "cleanup"])
+    result.add_argument("command", choices=["precheck", "dry-run", "apply", "verify", "cleanup", "reset"])
     result.add_argument("--dataset", default="coffininess-demo-v1", help="영문 소문자/숫자/하이픈 3~48자")
     result.add_argument("--anchor", default=(datetime.now(timezone(timedelta(hours=9))).date()).isoformat(), help="Asia/Seoul 기준 생성일 YYYY-MM-DD")
     result.add_argument("--state-dir", default=str(HERE / ".state"))
@@ -346,6 +354,14 @@ def parser():
     result.add_argument("--expected-db-name", help="예상 DB명, server_uuid와 함께 지정 (정확히 일치해야 함)")
     result.add_argument("--as-of", help="서울 시각으로 변환할 시간대 포함 ISO snapshot; 미래 시각 금지, 최초 생성 후 상태 파일 값 재사용")
     result.add_argument("--approve", help="cleanup 사전 조회에서 발급한 승인 토큰")
+    reset_mode = result.add_mutually_exclusive_group()
+    reset_mode.add_argument("--dry-run", action="store_true", help="reset 사전 조회 (기본값)")
+    reset_mode.add_argument("--apply", dest="reset_apply", action="store_true", help="reset 명시적 실행")
+    result.add_argument("--recover", action="store_true", help="reset 저널 재검증/상태 파일 복구; 쓰기는 --apply 필요")
+    result.add_argument("--confirm-workspace", help="reset 실행 대상 UUID 재확인")
+    result.add_argument("--approve-reset", help="동일 --as-of dry-run의 승인 지문")
+    result.add_argument("--maintenance-file", help="운영자 wrapper가 발급한 점검 증거 JSON")
+    result.add_argument("--backup-receipt", help="점검 시작 후 생성한 백업 성공 기록 JSON")
     return result
 
 
@@ -355,10 +371,13 @@ def main():
     try:
         require(re.fullmatch(r"[a-z0-9][a-z0-9-]{2,47}", args.dataset), "데이터셋 식별자 형식이 잘못되었습니다.")
         require(not args.approve or args.command == "cleanup", "승인 토큰은 cleanup에서만 사용합니다.")
+        require(args.command == "reset" or not any((args.dry_run, args.reset_apply, args.recover, args.confirm_workspace, args.approve_reset, args.maintenance_file, args.backup_receipt)), "reset 옵션은 reset 명령에서만 사용할 수 있습니다.")
         datetime.strptime(args.anchor, "%Y-%m-%d")
         db = connect()
         result = execute(db, args)
         print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        if result.get("실행_가능") is False:
+            return 2
     except (SafetyError, ValueError, OSError, pymysql.MySQLError) as error:
         if db:
             db.rollback()

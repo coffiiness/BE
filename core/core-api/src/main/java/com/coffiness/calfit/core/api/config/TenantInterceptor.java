@@ -4,14 +4,18 @@ import com.coffiness.calfit.storage.db.core.config.TenantContext;
 import com.coffiness.calfit.storage.db.core.member.MemberRepository;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
+import com.coffiness.calfit.support.security.DemoRestrictedAction;
+import com.coffiness.calfit.support.security.PublicApplicationAccessPolicy;
 import com.coffiness.calfit.support.security.jwt.SecurityUser;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
 
@@ -22,6 +26,7 @@ public class TenantInterceptor implements HandlerInterceptor {
   private static final String DEFAULT_TENANT = "default";
 
   private final MemberRepository memberRepository;
+  private final com.coffiness.calfit.support.security.abuse.AbuseProtection abuseProtection;
 
   @Override
   public boolean preHandle(
@@ -30,6 +35,17 @@ public class TenantInterceptor implements HandlerInterceptor {
     String requested = request.getHeader("X-Tenant-ID");
     String path = request.getRequestURI();
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    if (authentication != null
+        && authentication.getPrincipal() instanceof SecurityUser actor
+        && !"APPLICANT".equalsIgnoreCase(actor.role())
+        && handler instanceof HandlerMethod method
+        && (method.hasMethodAnnotation(DemoRestrictedAction.class)
+            || AnnotatedElementUtils.hasAnnotation(
+                method.getBeanType(), DemoRestrictedAction.class))
+        && memberRepository.hasDemoAssociation(
+            actor.userId(), PublicApplicationAccessPolicy.DEMO_WORKSPACE_ID.toString())) {
+      throw new CoreException(ErrorType.FORBIDDEN, "DEMO_ACTION_RESTRICTED", "시연 계정에서는 제한된 기능입니다.");
+    }
     // Applicant and employee IDs are in different tables and may overlap. An old applicant
     // token must never reach an employee API by spoofing an employee's tenant header.
     if (authentication != null
@@ -51,6 +67,16 @@ public class TenantInterceptor implements HandlerInterceptor {
     if (canonical != null && hasText(requested) && !canonical.equals(requested)) {
       throw new CoreException(
           ErrorType.FORBIDDEN, "TENANT_MISMATCH", "요청한 워크스페이스와 현재 소속이 일치하지 않습니다.");
+    }
+    if (PublicApplicationAccessPolicy.DEMO_WORKSPACE_ID.toString().equals(canonical)
+        && !jakarta.servlet.DispatcherType.ASYNC.equals(request.getDispatcherType())) {
+      // Export and stream GETs have dedicated resource admission as well as this shared read
+      // budget.
+      // Signup verification and external callbacks are public flows or explicitly demo-restricted.
+      boolean read =
+          ("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))
+              && !path.equals("/api/v1/users/signup/verify");
+      abuseProtection.demo(user.userId(), canonical, read);
     }
     boolean bootstrap =
         path.equals("/api/v1/workspaces")

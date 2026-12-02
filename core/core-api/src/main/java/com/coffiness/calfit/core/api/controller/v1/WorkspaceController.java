@@ -19,6 +19,7 @@ public class WorkspaceController {
   private final WorkspaceCreationFacade workspaceCreationFacade;
 
   @PostMapping("/api/v1/workspaces")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<WorkspaceResponse> createWorkspace(
       @Valid @RequestBody CreateWorkspaceRequest request,
       @AuthenticationPrincipal SecurityUser securityUser) {

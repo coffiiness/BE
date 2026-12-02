@@ -13,6 +13,7 @@ import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentReferenceGrou
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentReferenceGroupRepository;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentRepository;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentStageRepository;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
@@ -30,6 +31,7 @@ public class RecruitmentStoreImpl implements RecruitmentStore {
   private final RecruitmentInterviewerRepository recruitmentInterviewerRepository;
 
   private final JdbcTemplate jdbcTemplate;
+  private final com.coffiness.calfit.storage.db.core.security.DemoQuota quota;
 
   @Override
   public Recruitment store(Recruitment recruitment) {
@@ -84,9 +86,19 @@ public class RecruitmentStoreImpl implements RecruitmentStore {
             .findByIdAndStatus(recruitment.id(), EntityStatus.ACTIVE)
             .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 채용 공고입니다."));
 
-    recruitmentStageRepository.deleteAllByRecruitmentId(recruitment.id());
-    recruitmentInterviewerRepository.deleteAllByRecruitmentId(recruitment.id());
-    recruitmentReferenceGroupRepository.deleteAllByRecruitmentId(recruitment.id());
+    boolean demo = demoWorkspaceGuard.isDemoWorkspace(entity.getTenantId());
+    if (demo) {
+      Recruitment current = readPersistedRecruitment(recruitment.id());
+      if (!stageShapes(current.stages()).equals(stageShapes(recruitment.stages()))
+          || !sameIds(current.interviewerIds(), recruitment.interviewerIds())
+          || !sameIds(current.referenceGroupIds(), recruitment.referenceGroupIds())) {
+        demoWorkspaceGuard.restricted();
+      }
+    } else {
+      recruitmentStageRepository.deleteAllByRecruitmentId(recruitment.id());
+      recruitmentInterviewerRepository.deleteAllByRecruitmentId(recruitment.id());
+      recruitmentReferenceGroupRepository.deleteAllByRecruitmentId(recruitment.id());
+    }
 
     entity.update(
         recruitment.title(),
@@ -104,7 +116,7 @@ public class RecruitmentStoreImpl implements RecruitmentStore {
     // 부모 엔티티 변경을 먼저 flush해서 상태/일시 변경이 DB에 확정되도록 한다.
     recruitmentRepository.saveAndFlush(entity);
 
-    insertChildren(recruitment.id(), recruitment);
+    if (!demo) insertChildren(recruitment.id(), recruitment);
 
     return readPersistedRecruitment(recruitment.id());
   }
@@ -116,10 +128,19 @@ public class RecruitmentStoreImpl implements RecruitmentStore {
       throw new IllegalArgumentException("수정할 채용 공고 ID가 없습니다.");
     }
 
-    recruitmentRepository
-        .findByIdAndStatus(recruitment.id(), EntityStatus.ACTIVE)
-        .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 채용 공고입니다."));
+    RecruitmentEntity parent =
+        recruitmentRepository
+            .findByIdAndStatus(recruitment.id(), EntityStatus.ACTIVE)
+            .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 채용 공고입니다."));
 
+    if (demoWorkspaceGuard.isDemoWorkspace(parent.getTenantId())) {
+      if (!sameIds(
+          readPersistedRecruitment(recruitment.id()).interviewerIds(),
+          recruitment.interviewerIds())) {
+        demoWorkspaceGuard.restricted();
+      }
+      return readPersistedRecruitment(recruitment.id());
+    }
     recruitmentInterviewerRepository.deleteAllByRecruitmentId(recruitment.id());
     batchInsertInterviewers(recruitment.id(), recruitment, resolveTenantId());
 
@@ -139,6 +160,7 @@ public class RecruitmentStoreImpl implements RecruitmentStore {
   @Override
   // 시작 시각이 지난 DRAFT 공고를 OPEN으로 전환
   public int openScheduledRecruitments(LocalDateTime currentTime) {
+    quota.lockWorkspace(resolveTenantId());
     return recruitmentRepository.openScheduledRecruitments(
         currentTime, EntityStatus.ACTIVE, RecruitmentStatus.DRAFT, RecruitmentStatus.OPEN);
   }
@@ -146,6 +168,7 @@ public class RecruitmentStoreImpl implements RecruitmentStore {
   @Override
   // 종료 시각이 지난 DRAFT/OPEN 공고를 CLOSED로 전환
   public int closeEndedRecruitments(LocalDateTime currentTime) {
+    quota.lockWorkspace(resolveTenantId());
     return recruitmentRepository.closeEndedRecruitments(
         currentTime,
         EntityStatus.ACTIVE,
@@ -166,6 +189,10 @@ public class RecruitmentStoreImpl implements RecruitmentStore {
       return;
     }
 
+    quota.reserve(
+        tenantId,
+        com.coffiness.calfit.storage.db.core.security.DemoQuotaResource.RECRUITMENT_STAGES,
+        recruitment.stages().size());
     String sql =
         "INSERT INTO recruitment_stages "
             + "(recruitment_id, stage_name, stage_step, stage_type, tenant_id, status, created_at, updated_at) "
@@ -191,6 +218,10 @@ public class RecruitmentStoreImpl implements RecruitmentStore {
       return;
     }
 
+    quota.reserve(
+        tenantId,
+        com.coffiness.calfit.storage.db.core.security.DemoQuotaResource.RECRUITMENT_INTERVIEWERS,
+        recruitment.interviewerIds().size());
     String sql =
         "INSERT INTO recruitment_interviewers "
             + "(recruitment_id, user_id, tenant_id, status, created_at, updated_at) "
@@ -214,6 +245,10 @@ public class RecruitmentStoreImpl implements RecruitmentStore {
       return;
     }
 
+    quota.reserve(
+        tenantId,
+        com.coffiness.calfit.storage.db.core.security.DemoQuotaResource.RECRUITMENT_REFERENCE_TEAMS,
+        recruitment.referenceGroupIds().size());
     String sql =
         "INSERT INTO recruitment_reference_teams "
             + "(recruitment_id, group_id, tenant_id, status, created_at, updated_at) "
@@ -285,5 +320,21 @@ public class RecruitmentStoreImpl implements RecruitmentStore {
         referenceGroupIds,
         interviewerIds,
         stages);
+  }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
+
+  private List<String> stageShapes(List<RecruitmentStage> stages) {
+    return stages == null
+        ? List.of()
+        : stages.stream()
+            .map(stage -> stage.stageStep() + ":" + stage.stageType() + ":" + stage.stageName())
+            .sorted()
+            .toList();
+  }
+
+  private boolean sameIds(List<Long> left, List<Long> right) {
+    return new java.util.HashSet<>(left == null ? List.of() : left)
+        .equals(new java.util.HashSet<>(right == null ? List.of() : right));
   }
 }

@@ -156,7 +156,6 @@ public class EmailService {
     sendHtmlEmailOrThrow(from, message.getApplicantEmail(), message.getSubject(), htmlContent);
   }
 
-  @Async("emailTaskExecutor")
   public void sendWorkspaceVerificationEmail(
       String from, WorkspaceVerificationEmailMessage message) {
     Context context = new Context();
@@ -167,7 +166,12 @@ public class EmailService {
     context.setVariable("expiresAtText", formatDateTime(message.getExpiresAt()));
 
     String htmlContent = templateEngine.process("workspace-verification-email", context);
-    sendHtmlEmail(from, message.getUserEmail(), SIGNUP_VERIFICATION_SUBJECT, htmlContent);
+    if (!emailProperties.isEnabled()) {
+      throw new IllegalStateException("인증메일 발송을 사용할 수 없습니다.");
+    }
+    // Synchronous failure propagates to the token transaction; preserve the previous token on
+    // rollback.
+    sendHtmlEmailOrThrow(from, message.getUserEmail(), SIGNUP_VERIFICATION_SUBJECT, htmlContent);
   }
 
   @Async("emailTaskExecutor")

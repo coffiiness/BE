@@ -6,6 +6,7 @@ import com.coffiness.calfit.api.v1.request.RecruitmentUpdateRequest;
 import com.coffiness.calfit.core.enums.RecruitmentActionType;
 import com.coffiness.calfit.core.enums.RecruitmentStageType;
 import com.coffiness.calfit.core.enums.RecruitmentStatus;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -27,6 +28,9 @@ public class RecruitmentService {
   private final RecruitmentReader recruitmentReader;
 
   public Long createRecruitment(long userId, RecruitmentCreateRequest request) {
+    demoWorkspaceGuard.requireBatchSize(request.interviewerIds());
+    demoWorkspaceGuard.requireBatchSize(request.referenceGroupIds());
+    demoWorkspaceGuard.requireBatchSize(request.stages());
 
     validateCreatableSchedule(request.startDate(), request.endDate(), LocalDateTime.now());
 
@@ -68,6 +72,9 @@ public class RecruitmentService {
 
   public Recruitment updateRecruitment(
       long memberId, Long recruitmentId, RecruitmentUpdateRequest request) {
+    demoWorkspaceGuard.requireBatchSize(request.interviewerIds());
+    demoWorkspaceGuard.requireBatchSize(request.referenceGroupIds());
+    demoWorkspaceGuard.requireBatchSize(request.stages());
 
     Recruitment recruitment = recruitmentReader.readById(recruitmentId);
     if (recruitment == null) {
@@ -157,6 +164,7 @@ public class RecruitmentService {
   }
 
   public void deleteRecruitment(Long memberId, Long recruitmentId) {
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     Recruitment recruitment = recruitmentReader.readById(recruitmentId);
     if (recruitment == null) {
       throw new IllegalArgumentException("존재하지 않는 채용 공고입니다.");
@@ -471,4 +479,6 @@ public class RecruitmentService {
             Stream.of(new RecruitmentStage(null, "불합격", nextStep, RecruitmentStageType.FAIL)))
         .toList();
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

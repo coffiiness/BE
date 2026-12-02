@@ -20,7 +20,9 @@ import org.springframework.web.servlet.HandlerMapping;
 
 class TenantInterceptorTest {
   private final MemberRepository members = mock(MemberRepository.class);
-  private final TenantInterceptor interceptor = new TenantInterceptor(members);
+  private final TenantInterceptor interceptor =
+      new TenantInterceptor(
+          members, mock(com.coffiness.calfit.support.security.abuse.AbuseProtection.class));
 
   @AfterEach
   void clear() {

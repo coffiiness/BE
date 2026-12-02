@@ -1,5 +1,6 @@
 package com.coffiness.calfit.domain.meetingRoom;
 
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -12,6 +13,7 @@ public class MeetingRoomService {
   private final MeetingRoomReader meetingRoomReader;
   private final MeetingRoomStore meetingRoomStore;
   private final MeetingRoomValidator meetingRoomValidator;
+  private final com.coffiness.calfit.storage.db.core.security.DemoQuota quota;
 
   /* 회의실 생성 */
   @Transactional
@@ -23,6 +25,7 @@ public class MeetingRoomService {
       List<String> facilities,
       String color,
       Long userId) {
+    quota.lockWorkspace(com.coffiness.calfit.storage.db.core.config.TenantContext.getTenantId());
     meetingRoomValidator.validateCreateInput(
         name, location, capacity, description, facilities, color, userId);
     return meetingRoomStore.create(
@@ -40,6 +43,7 @@ public class MeetingRoomService {
       List<String> facilities,
       String color,
       Long userId) {
+    quota.lockWorkspace(com.coffiness.calfit.storage.db.core.config.TenantContext.getTenantId());
     meetingRoomValidator.validateUpdateInput(
         id, name, location, capacity, description, facilities, color, userId);
     return meetingRoomStore.update(
@@ -49,6 +53,8 @@ public class MeetingRoomService {
   /* 회의실 삭제 */
   @Transactional
   public void delete(Long id, Long userId) {
+    quota.lockWorkspace(com.coffiness.calfit.storage.db.core.config.TenantContext.getTenantId());
+    demoWorkspaceGuard.requireCurrentWorkspaceChange();
     meetingRoomValidator.validateDeleteRequest(id, userId);
     meetingRoomStore.delete(id, userId);
   }
@@ -58,4 +64,6 @@ public class MeetingRoomService {
   public List<MeetingRoom> list() {
     return meetingRoomReader.getMeetingRooms();
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

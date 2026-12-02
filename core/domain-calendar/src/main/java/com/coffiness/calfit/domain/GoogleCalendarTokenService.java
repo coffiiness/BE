@@ -3,6 +3,7 @@ package com.coffiness.calfit.domain;
 import com.coffiness.calfit.model.OAuthExchangeResult;
 import com.coffiness.calfit.model.OAuthRefreshResult;
 import com.coffiness.calfit.port.GoogleOAuthPort;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Objects;
@@ -29,6 +30,7 @@ public class GoogleCalendarTokenService {
   // 구글 연결 직후 토큰을 저장하거나 기존 연결을 워크스페이스 캘린더 기준으로 갱신
   public ExternalCalendar upsertConnectedToken(
       Long userId, String calendarId, OAuthExchangeResult result) {
+    demoWorkspaceGuard.requireAccountChange(userId);
     validateExchangeResult(result);
 
     LocalDateTime expiresAt = calculateExpiresAt(result.expiresIn());
@@ -82,6 +84,7 @@ public class GoogleCalendarTokenService {
   // 현재 사용 가능한 access token 을 반환하고, 만료 임박 시 refresh 후 갱신
   public String getValidAccessToken(Long externalCalendarId) {
     ExternalCalendar snapshot = externalCalendarReader.read(externalCalendarId);
+    demoWorkspaceGuard.requireAccountChange(snapshot.userId());
     if (!snapshot.isSyncEnabled()) throw new IllegalStateException("GOOGLE_REAUTH_REQUIRED");
 
     if (!isExpiringSoon(snapshot.tokenExpiresAt())) {
@@ -171,4 +174,6 @@ public class GoogleCalendarTokenService {
   private boolean isCalendarChanged(String previousCalendarId, String nextCalendarId) {
     return !Objects.equals(previousCalendarId, nextCalendarId);
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

@@ -7,6 +7,7 @@ import com.coffiness.calfit.storage.db.core.calendar.ScheduleAttendeeEntity;
 import com.coffiness.calfit.storage.db.core.calendar.ScheduleAttendeeRepository;
 import com.coffiness.calfit.storage.db.core.calendar.ScheduleEntity;
 import com.coffiness.calfit.storage.db.core.calendar.ScheduleRepository;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -62,6 +63,17 @@ public class ScheduleStoreImpl implements ScheduleStore {
             .findByIdAndStatus(schedule.id(), EntityStatus.ACTIVE)
             .orElseThrow(() -> new IllegalArgumentException("일정을 찾을 수 없습니다."));
 
+    boolean demo = demoWorkspaceGuard.isDemoWorkspace(entity.getTenantId());
+    if (demo) {
+      java.util.Set<Long> existing =
+          scheduleAttendeeRepository.findByScheduleId(schedule.id()).stream()
+              .map(ScheduleAttendeeEntity::getAttendeeId)
+              .collect(java.util.stream.Collectors.toSet());
+      List<Long> requested = attendeeIds == null ? List.of() : attendeeIds;
+      if (!new java.util.HashSet<>(requested).containsAll(existing))
+        demoWorkspaceGuard.restricted();
+      attendeeIds = requested.stream().filter(id -> !existing.contains(id)).distinct().toList();
+    }
     entity.update(
         schedule.title(),
         schedule.description(),
@@ -73,7 +85,7 @@ public class ScheduleStoreImpl implements ScheduleStore {
         schedule.reservationId(),
         schedule.isBusy());
 
-    scheduleAttendeeRepository.deleteByScheduleId(schedule.id());
+    if (!demo) scheduleAttendeeRepository.deleteByScheduleId(schedule.id());
 
     if (attendeeIds != null && !attendeeIds.isEmpty()) {
       List<ScheduleAttendeeEntity> newAttendees =
@@ -132,7 +144,9 @@ public class ScheduleStoreImpl implements ScheduleStore {
             .findByIdAndStatus(schedule.id(), EntityStatus.ACTIVE)
             .orElseThrow(() -> new IllegalArgumentException("일정을 찾을 수 없습니다."));
 
-    scheduleAttendeeRepository.deleteByScheduleId(schedule.id());
+    if (!demoWorkspaceGuard.isDemoWorkspace(entity.getTenantId())) {
+      scheduleAttendeeRepository.deleteByScheduleId(schedule.id());
+    }
     entity.updateGoogleEventId(null);
     entity.deleted();
   }
@@ -146,7 +160,9 @@ public class ScheduleStoreImpl implements ScheduleStore {
     List<ScheduleEntity> schedules =
         scheduleRepository.findAllByReservationIdAndStatus(reservationId, EntityStatus.ACTIVE);
     for (ScheduleEntity schedule : schedules) {
-      scheduleAttendeeRepository.deleteByScheduleId(schedule.getId());
+      if (!demoWorkspaceGuard.isDemoWorkspace(schedule.getTenantId())) {
+        scheduleAttendeeRepository.deleteByScheduleId(schedule.getId());
+      }
       schedule.updateGoogleEventId(null);
       schedule.deleted();
     }
@@ -172,4 +188,6 @@ public class ScheduleStoreImpl implements ScheduleStore {
         entity.getGoogleEventId(),
         entity.getInterviewScheduleId());
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

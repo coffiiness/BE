@@ -43,6 +43,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
       String email = jwtTokenProvider.getEmail(token);
       String role = jwtTokenProvider.getRole(token);
 
+      // Refresh tokens have no role claim and must never authenticate protected APIs.
+      if (!"MEMBER".equals(role) && !"ADMIN".equals(role) && !"APPLICANT".equals(role)) {
+        filterChain.doFilter(request, response);
+        return;
+      }
+
       SecurityUser securityUser = new SecurityUser(userId, email, role);
       UsernamePasswordAuthenticationToken authentication =
           new UsernamePasswordAuthenticationToken(

@@ -99,6 +99,7 @@ public class NotificationController {
   }
 
   @DeleteMapping("/{notificationId}")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<?> delete(
       @AuthenticationPrincipal SecurityUser user, @PathVariable Long notificationId) {
     notificationFacade.deleteNotification(user.userId(), notificationId);
@@ -106,6 +107,7 @@ public class NotificationController {
   }
 
   @DeleteMapping
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<?> deleteAll(@AuthenticationPrincipal SecurityUser user) {
     notificationFacade.deleteAllNotifications(user.userId());
     return ApiResponse.success();
@@ -116,7 +118,7 @@ public class NotificationController {
       return null;
     }
     try {
-      return NotificationCategory.valueOf(type.toUpperCase());
+      return NotificationCategory.valueOf(type.toUpperCase(java.util.Locale.ROOT));
     } catch (IllegalArgumentException e) {
       return null;
     }

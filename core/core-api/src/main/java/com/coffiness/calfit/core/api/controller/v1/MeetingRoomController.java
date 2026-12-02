@@ -64,6 +64,7 @@ public class MeetingRoomController {
 
   /* 회의실 삭제 */
   @DeleteMapping("/{id}")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<?> delete(@AuthenticationPrincipal SecurityUser user, @PathVariable Long id) {
 
     Long userId = (user != null) ? user.userId() : null;

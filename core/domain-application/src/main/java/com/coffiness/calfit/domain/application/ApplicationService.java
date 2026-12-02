@@ -11,6 +11,9 @@ import com.coffiness.calfit.core.enums.AutomationTriggerType;
 import com.coffiness.calfit.core.enums.EntityStatus;
 import com.coffiness.calfit.core.enums.RecruitmentStatus;
 import com.coffiness.calfit.core.enums.UploadStatus;
+import com.coffiness.calfit.domain.recruitment.RecruitmentAccessPolicy;
+import com.coffiness.calfit.domain.recruitment.RecruitmentAccessPolicy.Scope;
+import com.coffiness.calfit.storage.db.core.applicant.ApplicantRepository;
 import com.coffiness.calfit.storage.db.core.application.ApplicationEntity;
 import com.coffiness.calfit.storage.db.core.application.ApplicationFileEntity;
 import com.coffiness.calfit.storage.db.core.application.ApplicationFileRepository;
@@ -26,10 +29,12 @@ import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentEntity;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentRepository;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentStageEntity;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentStageRepository;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.storage.db.core.template.ApplicationTemplateRepository;
 import com.coffiness.calfit.support.error.CoreException;
 import com.coffiness.calfit.support.error.ErrorType;
 import com.coffiness.calfit.support.security.PublicApplicationAccessPolicy;
+import com.coffiness.calfit.support.security.jwt.SecurityUser;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -51,6 +56,8 @@ public class ApplicationService {
 
   private static final String DEFAULT_TENANT = "default";
   private final ApplicationRepository applicationRepository;
+  private final ApplicantRepository applicantRepository;
+  private final RecruitmentAccessPolicy recruitmentAccessPolicy;
   private final ApplicationFileRepository applicationFileRepository;
   private final RecruitmentRepository recruitmentRepository;
   private final RecruitmentStageRepository recruitmentStageRepository;
@@ -63,12 +70,20 @@ public class ApplicationService {
   private final PublicApplicationAccessPolicy publicApplicationAccessPolicy;
 
   @Transactional
-  public Long create(ApplicationCreateRequest request, Long requesterUserId) {
+  public Long create(ApplicationCreateRequest request, SecurityUser requester) {
     ensureTenantFromRecruitment(request.recruitmentId());
 
-    Long applicantId = request.applicantId() != null ? request.applicantId() : requesterUserId;
-    if (requesterUserId == null || !requesterUserId.equals(applicantId)) {
+    if (requester == null || requester.userId() == null)
       throw new CoreException(ErrorType.UNAUTHORIZED);
+    if (!"APPLICANT".equals(requester.role())) throw new CoreException(ErrorType.FORBIDDEN);
+    Long requesterUserId = requester.userId();
+    Long applicantId = request.applicantId() != null ? request.applicantId() : requesterUserId;
+    if (!requesterUserId.equals(applicantId)) {
+      throw new CoreException(ErrorType.UNAUTHORIZED);
+    }
+    if (!applicantRepository.existsByIdAndTenantIdAndStatus(
+        applicantId, TenantContext.getTenantId(), EntityStatus.ACTIVE)) {
+      throw new CoreException(ErrorType.FORBIDDEN);
     }
     if (applicationRepository.existsByApplicantIdAndRecruitmentId(
         applicantId, request.recruitmentId())) {
@@ -99,33 +114,80 @@ public class ApplicationService {
   }
 
   @Transactional(readOnly = true)
-  public List<ApplicationSummaryResponse> listByRecruitment(Long recruitmentId) {
-    requireTenant();
-    List<ApplicationEntity> entities =
-        applicationRepository.findByRecruitmentIdAndStatus(recruitmentId, EntityStatus.ACTIVE);
-    return entities.stream().map(ApplicationSummaryResponse::from).collect(Collectors.toList());
+  public List<ApplicationSummaryResponse> listByRecruitment(
+      Long recruitmentId, SecurityUser actor) {
+    Scope scope = recruitmentAccessPolicy.scope(actor);
+    recruitmentAccessPolicy.requireReadableRecruitment(scope, recruitmentId);
+    return applicationRepository
+        .findByTenantIdAndRecruitmentIdAndStatus(
+            scope.tenantId(), recruitmentId, EntityStatus.ACTIVE)
+        .stream()
+        .map(ApplicationSummaryResponse::from)
+        .toList();
   }
 
   @Transactional(readOnly = true)
-  public List<ApplicationSummaryResponse> listAll() {
-    requireTenant();
-    List<ApplicationEntity> entities = applicationRepository.findByStatus(EntityStatus.ACTIVE);
-    return entities.stream().map(ApplicationSummaryResponse::from).collect(Collectors.toList());
+  public List<ApplicationEntity> readableApplications(SecurityUser actor) {
+    Scope scope = recruitmentAccessPolicy.scope(actor);
+    List<Long> ids = recruitmentAccessPolicy.readableRecruitmentIds(scope);
+    if (ids.isEmpty()) return List.of();
+    if (demoWorkspaceGuard.isDemoWorkspace(scope.tenantId())
+        && applicationRepository.countByTenantIdAndRecruitmentIdInAndStatus(
+                scope.tenantId(), ids, EntityStatus.ACTIVE)
+            > 1000) {
+      demoWorkspaceGuard.restricted();
+    }
+    return applicationRepository.findByTenantIdAndRecruitmentIdInAndStatus(
+        scope.tenantId(), ids, EntityStatus.ACTIVE);
   }
 
   @Transactional(readOnly = true)
-  public ApplicationDetailResponse getDetail(Long applicationId) {
-    requireTenant();
-    ApplicationEntity entity = getActiveApplication(applicationId);
-    return buildDetailResponse(entity);
+  public List<ApplicationSummaryResponse> listAll(SecurityUser actor) {
+    return readableApplications(actor).stream().map(ApplicationSummaryResponse::from).toList();
+  }
+
+  @Transactional(readOnly = true)
+  public List<com.coffiness.calfit.storage.db.core.application.ApplicationExportRow>
+      readableApplicationsForExport(SecurityUser actor, int maximumRows) {
+    Scope scope = recruitmentAccessPolicy.scope(actor);
+    List<Long> ids = recruitmentAccessPolicy.readableRecruitmentIds(scope);
+    if (ids.isEmpty()) return List.of();
+    if (applicationRepository.countByTenantIdAndRecruitmentIdInAndStatus(
+            scope.tenantId(), ids, EntityStatus.ACTIVE)
+        > maximumRows)
+      throw new CoreException(
+          ErrorType.CONFLICT, "EXPORT_ROW_LIMIT_EXCEEDED", "내보낼 지원서 수를 줄여 주세요.");
+    var rows =
+        applicationRepository.findExportRows(
+            scope.tenantId(),
+            ids,
+            EntityStatus.ACTIVE,
+            org.springframework.data.domain.PageRequest.of(0, maximumRows + 1));
+    if (rows.size() > maximumRows)
+      throw new CoreException(ErrorType.CONFLICT, "EXPORT_ROW_LIMIT_EXCEEDED");
+    return rows;
+  }
+
+  @Transactional(readOnly = true)
+  public ApplicationDetailResponse getDetail(Long applicationId, SecurityUser actor) {
+    Scope scope = recruitmentAccessPolicy.scope(actor);
+    return buildDetailResponse(getReadableApplication(applicationId, scope));
   }
 
   @Transactional
   public ApplicationDetailResponse updateStage(
-      Long applicationId, ApplicationStageUpdateRequest request, Long actorId) {
-    requireTenant();
-    updateProcess(applicationId, request.recruitmentProcessId(), actorId);
-    return buildDetailResponse(getActiveApplication(applicationId));
+      Long applicationId, ApplicationStageUpdateRequest request, SecurityUser actor) {
+    updateProcess(applicationId, request.recruitmentProcessId(), actor);
+    return getDetail(applicationId, actor);
+  }
+
+  private ApplicationEntity getReadableApplication(Long applicationId, Scope scope) {
+    ApplicationEntity entity =
+        applicationRepository
+            .findByIdAndTenantIdAndStatus(applicationId, scope.tenantId(), EntityStatus.ACTIVE)
+            .orElseThrow(() -> new CoreException(ErrorType.NOT_FOUND));
+    recruitmentAccessPolicy.requireReadableRecruitment(scope, entity.getRecruitmentId());
+    return entity;
   }
 
   private RecruitmentEntity getOpenRecruitment(Long recruitmentId) {
@@ -141,12 +203,6 @@ public class ApplicationService {
   private RecruitmentEntity getRecruitment(Long recruitmentId) {
     return recruitmentRepository
         .findByIdAndStatus(recruitmentId, EntityStatus.ACTIVE)
-        .orElseThrow(() -> new CoreException(ErrorType.NOT_FOUND));
-  }
-
-  private ApplicationEntity getActiveApplication(Long applicationId) {
-    return applicationRepository
-        .findByIdAndStatus(applicationId, EntityStatus.ACTIVE)
         .orElseThrow(() -> new CoreException(ErrorType.NOT_FOUND));
   }
 
@@ -405,8 +461,9 @@ public class ApplicationService {
   }
 
   @Transactional(readOnly = true)
-  public KanbanBoard getKanbanBoard(Long recruitmentId) {
-    requireTenant();
+  public KanbanBoard getKanbanBoard(Long recruitmentId, SecurityUser actor) {
+    Scope scope = recruitmentAccessPolicy.scope(actor);
+    recruitmentAccessPolicy.requireReadableRecruitment(scope, recruitmentId);
     if (recruitmentId == null) {
       throw new CoreException(ErrorType.VALIDATION_ERROR);
     }
@@ -439,15 +496,13 @@ public class ApplicationService {
   }
 
   @Transactional
-  public void updateProcess(Long applicationId, Long recruitmentProcessId, Long actorId) {
-    requireTenant();
+  public void updateProcess(Long applicationId, Long recruitmentProcessId, SecurityUser actor) {
+    Scope scope = recruitmentAccessPolicy.requireHr(actor);
+    Long actorId = scope.userId();
     if (applicationId == null || recruitmentProcessId == null || actorId == null) {
       throw new CoreException(ErrorType.VALIDATION_ERROR);
     }
-    ApplicationEntity entity =
-        applicationRepository
-            .findByIdAndStatus(applicationId, EntityStatus.ACTIVE)
-            .orElseThrow(() -> new CoreException(ErrorType.NOT_FOUND));
+    ApplicationEntity entity = getReadableApplication(applicationId, scope);
 
     RecruitmentStageEntity destinationStage = getRecruitmentStage(recruitmentProcessId);
     if (!entity.getRecruitmentId().equals(destinationStage.getRecruitmentId())) {
@@ -469,6 +524,10 @@ public class ApplicationService {
             .actorId(actorId)
             .build());
 
+    if (demoWorkspaceGuard.isDemoWorkspace(entity.getTenantId())) {
+      return;
+    }
+
     List<AutomationRuleEntity> rules =
         automationRuleRepository.findByRecruitmentIdAndRecruitmentProcessIdAndTriggerType(
             entity.getRecruitmentId(), recruitmentProcessId, AutomationTriggerType.ON_ENTER);
@@ -483,21 +542,6 @@ public class ApplicationService {
     }
 
     automationEventExecutor.executePendingForApplication(applicationId);
-  }
-
-  private void requireTenant() {
-    String tenantId = currentTenantId();
-    if (DEFAULT_TENANT.equals(tenantId)) {
-      throw new CoreException(ErrorType.VALIDATION_ERROR);
-    }
-  }
-
-  private String currentTenantId() {
-    String tenantId = TenantContext.getTenantId();
-    if (tenantId == null || tenantId.isBlank()) {
-      throw new CoreException(ErrorType.VALIDATION_ERROR);
-    }
-    return tenantId;
   }
 
   private void ensureTenantFromRecruitment(Long recruitmentId) {
@@ -518,4 +562,6 @@ public class ApplicationService {
     }
     TenantContext.setTenantId(tenantId);
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

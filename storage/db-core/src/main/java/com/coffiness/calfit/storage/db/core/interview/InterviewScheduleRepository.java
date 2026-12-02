@@ -108,4 +108,21 @@ public interface InterviewScheduleRepository extends JpaRepository<InterviewSche
 
   long countByTenantIdAndMeetingRoomIdAndInterviewStatusNotAndScheduledAtAfter(
       String tenantId, Long meetingRoomId, InterviewStatus status, LocalDateTime now);
+
+  @Query(
+      "SELECT e.interviewStatus, COUNT(e) FROM InterviewScheduleEntity e WHERE e.tenantId=:tenantId AND e.recruitmentId IN :ids GROUP BY e.interviewStatus")
+  List<Object[]> countStatusesInRecruitments(
+      @Param("tenantId") String tenantId, @Param("ids") List<Long> ids);
+
+  @Query(
+      "SELECT AVG(e.durationMinutes) FROM InterviewScheduleEntity e WHERE e.tenantId=:tenantId AND e.recruitmentId IN :ids AND e.interviewStatus IN :statuses")
+  Double averageDurationInRecruitments(
+      @Param("tenantId") String tenantId,
+      @Param("ids") List<Long> ids,
+      @Param("statuses") List<InterviewStatus> statuses);
+
+  @Query(
+      "SELECT e.meetingRoomId, COUNT(e) FROM InterviewScheduleEntity e WHERE e.tenantId=:tenantId AND e.recruitmentId IN :ids GROUP BY e.meetingRoomId")
+  List<Object[]> countRoomsInRecruitments(
+      @Param("tenantId") String tenantId, @Param("ids") List<Long> ids);
 }

@@ -46,6 +46,7 @@ public class AutomationRuleController {
   }
 
   @PostMapping("/api/v1/recruitments/{recruitmentId}/automation-rules")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<AutomationRuleResponse> createAutomationRule(
       @AuthenticationPrincipal SecurityUser user,
       @PathVariable Long recruitmentId,
@@ -55,6 +56,7 @@ public class AutomationRuleController {
   }
 
   @PutMapping("/api/v1/automation-rules/{ruleId}")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<AutomationRuleResponse> updateAutomationRule(
       @AuthenticationPrincipal SecurityUser user,
       @PathVariable Long ruleId,
@@ -64,6 +66,7 @@ public class AutomationRuleController {
   }
 
   @DeleteMapping("/api/v1/automation-rules/{ruleId}")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<Void> deleteAutomationRule(
       @AuthenticationPrincipal SecurityUser user, @PathVariable Long ruleId) {
     validateHrMember(user);

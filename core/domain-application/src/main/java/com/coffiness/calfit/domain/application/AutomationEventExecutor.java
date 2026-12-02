@@ -14,6 +14,7 @@ import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentEntity;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentRepository;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentStageEntity;
 import com.coffiness.calfit.storage.db.core.recruitment.RecruitmentStageRepository;
+import com.coffiness.calfit.storage.db.core.security.DemoWorkspaceGuard;
 import com.coffiness.calfit.support.email.ApplicantEmailMessage;
 import com.coffiness.calfit.support.email.EmailProperties;
 import com.coffiness.calfit.support.email.EmailService;
@@ -67,6 +68,10 @@ public class AutomationEventExecutor {
   }
 
   private void handleEmailEvent(AutomationEventEntity event) {
+    if (demoWorkspaceGuard.isDemoWorkspace(event.getTenantId())) {
+      event.markFailed("DEMO_ACTION_RESTRICTED");
+      return;
+    }
     AutomationRuleEntity rule =
         automationRuleRepository
             .findByIdAndStatus(event.getRuleId(), EntityStatus.ACTIVE)
@@ -75,6 +80,10 @@ public class AutomationEventExecutor {
         applicationRepository
             .findByIdAndStatus(event.getApplicationId(), EntityStatus.ACTIVE)
             .orElseThrow(() -> new IllegalStateException("APPLICATION_NOT_FOUND"));
+    if (demoWorkspaceGuard.isDemoWorkspace(application.getTenantId())) {
+      event.markFailed("DEMO_ACTION_RESTRICTED");
+      return;
+    }
     RecruitmentEntity recruitment =
         recruitmentRepository
             .findByIdAndStatus(application.getRecruitmentId(), EntityStatus.ACTIVE)
@@ -118,7 +127,7 @@ public class AutomationEventExecutor {
     }
     try {
       return objectMapper.readTree(raw);
-    } catch (Exception e) {
+    } catch (com.fasterxml.jackson.core.JsonProcessingException | RuntimeException e) {
       return payload;
     }
   }
@@ -130,4 +139,6 @@ public class AutomationEventExecutor {
     }
     return message.length() > 1000 ? message.substring(0, 1000) : message;
   }
+
+  private final DemoWorkspaceGuard demoWorkspaceGuard;
 }

@@ -35,6 +35,7 @@ public class InvitationController {
   private final EmailPageService emailPageService;
 
   @PostMapping("/api/v1/workspaces/{workspaceId}/invitations")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<InvitationResponse> createInvitation(
       @PathVariable String workspaceId,
       @Valid @RequestBody CreateInvitationRequest request,
@@ -71,6 +72,7 @@ public class InvitationController {
   }
 
   @PostMapping("/api/v1/invitations/{token}/accept")
+  @com.coffiness.calfit.support.security.DemoRestrictedAction
   public ApiResponse<Map<String, String>> acceptInvitation(
       @PathVariable String token, @AuthenticationPrincipal SecurityUser securityUser) {
     // 1) 검증 (트랜잭션/TenantContext 무관)
