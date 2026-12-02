@@ -31,7 +31,12 @@ def connect():
     database = os.environ.get("DEMO_DB_NAME", "")
     user = os.environ.get("DEMO_DB_USER", "")
     require(re.fullmatch(r"[a-zA-Z0-9_]+", database or "") and user, "DEMO_DB_NAME과 DEMO_DB_USER를 지정하세요.")
-    password = os.environ.pop("DEMO_DB_PASSWORD", None) or getpass.getpass("DB 비밀번호: ")
+    if os.environ.pop("DEMO_DB_PASSWORD_STDIN", None) == "1":
+        require("DEMO_DB_PASSWORD" not in os.environ, "비대화형 stdin 인증에서는 DEMO_DB_PASSWORD 환경변수를 사용할 수 없습니다.")
+        password = sys.stdin.readline().rstrip("\r\n")
+        require(bool(password), "표준 입력으로 DB 비밀번호가 전달되지 않았습니다.")
+    else:
+        password = os.environ.pop("DEMO_DB_PASSWORD", None) or getpass.getpass("DB 비밀번호: ")
     return pymysql.connect(host=host, port=int(os.environ.get("DEMO_DB_PORT", "3306")), user=user, password=password, database=database, charset="utf8mb4", autocommit=False, cursorclass=pymysql.cursors.DictCursor, connect_timeout=10, read_timeout=60, write_timeout=60)
 
 
