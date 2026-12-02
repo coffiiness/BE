@@ -76,6 +76,10 @@ services:
       APP_TIME_ZONE: Asia/Seoul
       # Optional additions only; the designated demo UUID is always blocked in code.
       APP_PUBLIC_APPLICATION_ADDITIONAL_BLOCKED_WORKSPACE_IDS: ${APP_PUBLIC_APPLICATION_ADDITIONAL_BLOCKED_WORKSPACE_IDS:-}
+      # cloudflared가 core-api에 접속할 때의 실제 TCP peer CIDR(쉼표 구분, 가능한 한 /32·/128).
+      # 미설정·빈 값은 신뢰 프록시 없음(peer 주소로 Rate Limit). 잘못된 값, IPv4 /24·IPv6 /64보다 넓은 범위는 시작 실패.
+      # 컨테이너에는 Spring 표준 바인딩 이름 APP_ABUSE_TRUSTEDPROXIES로 전달. 절차: docs/deployment/trusted-proxies.md
+      APP_ABUSE_TRUSTEDPROXIES: ${APP_ABUSE_TRUSTED_PROXIES:-}
       TZ: Asia/Seoul
       # Keep management endpoints off the API port forwarded by the tunnel.
       MANAGEMENT_SERVER_PORT: "8081"
