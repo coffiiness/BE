@@ -99,7 +99,19 @@ sudo docker exec -i calfit-oracle-mysql-1 sh -c '
 ## 3. 자동 초기화 파일 및 systemd unit 설치
 
 자동 초기화가 사용하는 소스 경로는 **`/opt/calfit-demo`** 하나로 고정한다(`/opt/calfit/BE/deploy/oracle/demo`는 사용하지 않음).
-검토 완료한 파일을 서버의 별도 임시 디렉터리(예: `/tmp/calfit-auto-reset-staging`)로 전송하고, 아래 모든 변경 블록은 서브셸 `( set -euo pipefail; ... )`로 실행해 **사전 검사·SHA-256 검증 실패 시 후속 변경 명령이 실행되지 않도록 한다.**
+**모든 스테이징·설치 파일은 반드시 LF(`\n`) 줄바꿈이어야 한다.** (Windows 워킹트리에서 CRLF로 변환된 파일을 그대로 전송하면 Linux에서 `#!/usr/bin/env python3\r` shebang 및 systemd 멀티라인 `ExecStart`가 실패한다.)
+검토 완료한 커밋에서 LF 원문 아카이브를 생성해 서버의 임시 디렉터리(`/tmp/calfit-auto-reset-staging`)로 풀고, 아래 모든 변경 블록은 서브셸 `( set -euo pipefail; ... )`로 실행해 **사전 검사·SHA-256 검증 실패 시 후속 변경 명령이 실행되지 않도록 한다.**
+
+```bash
+# 로컬(송신 측): Git 커밋에서 LF 기준 아카이브 생성 후 서버로 전송
+git archive --format=tar.gz --prefix=calfit-auto-reset-staging/ HEAD \
+  deploy/oracle/demo deploy/oracle/systemd -o calfit-auto-reset-staging.tar.gz
+
+# Oracle 서버(수신 측): 스테이징 디렉터리 해제 (LF 보존)
+rm -rf /tmp/calfit-auto-reset-staging
+mkdir -p /tmp/calfit-auto-reset-staging
+tar -xzf calfit-auto-reset-staging.tar.gz --strip-components=3 -C /tmp/calfit-auto-reset-staging
+```
 
 ### 3-1. 기존 상태 디렉터리 백업 및 소유권 정렬
 
@@ -136,41 +148,52 @@ sudo docker exec -i calfit-oracle-mysql-1 sh -c '
 
 ### 3-2. 스크립트 및 systemd unit 설치
 
+기존 `/opt/calfit-demo`에 설치된 `dataset.py`, `safety.py`, `schema-contract.json`, `requirements.txt`가 과거 Windows 전송으로 CRLF가 포함되어 있더라도 아래 사전 검사가 LF 정규화 기준(`tr -d '\r'`)으로 코드 동일성을 먼저 대조한 뒤 LF 본으로 교체 설치한다. 코드 내용 자체가 다르면 즉시 중단한다.
+
 ```bash
 (
   set -euo pipefail
   STAGING=/tmp/calfit-auto-reset-staging
 
-  # 1) 사전 검사: staging 파일 SHA-256 및 기존 /opt/calfit-demo 필수 파일 확인
-  #    아래 SHA-256 중 하나라도 불일치하거나 기존 필수 파일이 누락되면 설치 명령을 실행하지 않는다.
+  # 1) 사전 검사: staging 전체 12개 파일의 LF SHA-256 및 기존 /opt/calfit-demo 필수 파일 확인
+  #    아래 SHA-256 중 하나라도 불일치하거나, LF 정규화 후 기존 파일 내용이 다르면 설치 명령을 실행하지 않는다.
   sudo test -d /opt/calfit-demo && sudo test ! -L /opt/calfit-demo
-  for existing in dataset.py safety.py schema-contract.json requirements.txt; do
-    sudo test -f "/opt/calfit-demo/$existing" && sudo test ! -L "/opt/calfit-demo/$existing"
-  done
   cat <<'EOF' | sha256sum --check --strict -
-63a23e98072be7798601ce9de7e276f266a23bf721bd0c9fd0535e68f8510b76  /tmp/calfit-auto-reset-staging/demo/demo.py
-d22fadbefff5566b1e906d3b6359e07f8b16c996c08139467ac08cb2a71d4ef7  /tmp/calfit-auto-reset-staging/demo/reset.py
-1596d232517f3222eac117d417783644dccc4e8da9c43a0d85c6e0244258b8fb  /tmp/calfit-auto-reset-staging/demo/reset_operator.py
+465c79df0f85aa07eb4afed78bc01c6c6ed6df0fe2745e9d10550d2eed630ef3  /tmp/calfit-auto-reset-staging/demo/demo.py
+e6708255226db36a180561453a3475fcd33ac291bdcff6ff38a7a07439083243  /tmp/calfit-auto-reset-staging/demo/reset.py
+ca327551d15351a4e1bfdec01cd2ef85aca7fa1bdedd9bbfb59a568bfca11434  /tmp/calfit-auto-reset-staging/demo/reset_operator.py
 f443d0940eb5ebfb02ccc422449f85b0e7c298cc05ddbc8270f2867609c9b061  /tmp/calfit-auto-reset-staging/demo/reset_preflight.py
 5065a5d8ac536691f444c2964cd4a14d23dfae93e225180402af759b656c499e  /tmp/calfit-auto-reset-staging/demo/reset_auto.py
+1e629e4f3b293774737af3b40d92ae016d22961c0dd84c47dc6f5a55b8875caa  /tmp/calfit-auto-reset-staging/demo/dataset.py
+3066ea861dcebb985834d79340925f4737fd1e80c8892bc7fdaccaf4fed9d9fe  /tmp/calfit-auto-reset-staging/demo/safety.py
+6b0926ffb8139589ff34e9bfa800eb4446cb192d8ccbdf3af63cf73eba15f5b6  /tmp/calfit-auto-reset-staging/demo/schema-contract.json
+ac87112ed0711acf04953d9ec6423802ccd469b597e590bcc482fd729c65365f  /tmp/calfit-auto-reset-staging/demo/requirements.txt
 7146c53579dfbd67642d614a278dac157f13c91c11b7dddefd217eb91b10ff36  /tmp/calfit-auto-reset-staging/systemd/calfit-demo-reset.service
 f51093796505a54c5199240d75322b787908cf9ecff085b64abd68633a8fbdf5  /tmp/calfit-auto-reset-staging/systemd/calfit-demo-reset.timer
 58c23eeb97f9c89e1bdf0be72277ec3b04be2ca0917618b18f34ee1535c3939a  /tmp/calfit-auto-reset-staging/systemd/calfit-demo-reset-guard.conf
 EOF
+  for existing in dataset.py safety.py schema-contract.json requirements.txt; do
+    sudo test -f "/opt/calfit-demo/$existing" && sudo test ! -L "/opt/calfit-demo/$existing"
+    sudo sh -c 'tr -d "\r" < "$1" | cmp -s - "$2"' _ "/opt/calfit-demo/$existing" "$STAGING/demo/$existing"
+  done
   for target in \
     /opt/calfit-demo/demo.py \
     /opt/calfit-demo/reset.py \
     /opt/calfit-demo/reset_operator.py \
     /opt/calfit-demo/reset_preflight.py \
+    /opt/calfit-demo/dataset.py \
+    /opt/calfit-demo/safety.py \
+    /opt/calfit-demo/schema-contract.json \
+    /opt/calfit-demo/requirements.txt \
     /usr/local/sbin/calfit-demo-reset \
     /etc/systemd/system/calfit-demo-reset.service \
     /etc/systemd/system/calfit-demo-reset.timer; do
     sudo test ! -L "$target"
   done
 
-  # 2) /opt/calfit-demo에 자동 초기화용 소스 파일 배치
-  #    (최종 구성: demo.py, reset.py, reset_operator.py, reset_preflight.py + 기존 dataset.py, safety.py, schema-contract.json, requirements.txt)
-  for f in demo.py reset.py reset_operator.py reset_preflight.py; do
+  # 2) /opt/calfit-demo에 자동 초기화용 소스 파일 LF 기준 배치
+  #    (최종 구성: demo.py, reset.py, reset_operator.py, reset_preflight.py, dataset.py, safety.py, schema-contract.json, requirements.txt)
+  for f in demo.py reset.py reset_operator.py reset_preflight.py dataset.py safety.py schema-contract.json requirements.txt; do
     sudo install -o root -g root -m 0644 "$STAGING/demo/$f" "/opt/calfit-demo/$f"
   done
   sudo chmod 0750 /opt/calfit-demo/reset_operator.py /opt/calfit-demo/reset_preflight.py
@@ -193,10 +216,27 @@ EOF
   sudo install -o root -g root -m 0644 "$STAGING/systemd/calfit-demo-reset.service" /etc/systemd/system/calfit-demo-reset.service
   sudo install -o root -g root -m 0644 "$STAGING/systemd/calfit-demo-reset.timer" /etc/systemd/system/calfit-demo-reset.timer
 
-  # 6) 설치본 최종 파일 집합 및 systemd 검증
-  for f in demo.py reset.py reset_operator.py reset_preflight.py dataset.py safety.py schema-contract.json; do
+  # 6) 설치본 최종 파일 집합(LF SHA-256) 및 systemd 검증
+  for f in demo.py reset.py reset_operator.py reset_preflight.py dataset.py safety.py schema-contract.json requirements.txt; do
     sudo test -f "/opt/calfit-demo/$f" && sudo test ! -L "/opt/calfit-demo/$f"
   done
+  cat <<'EOF' | sudo sha256sum --check --strict -
+465c79df0f85aa07eb4afed78bc01c6c6ed6df0fe2745e9d10550d2eed630ef3  /opt/calfit-demo/demo.py
+e6708255226db36a180561453a3475fcd33ac291bdcff6ff38a7a07439083243  /opt/calfit-demo/reset.py
+ca327551d15351a4e1bfdec01cd2ef85aca7fa1bdedd9bbfb59a568bfca11434  /opt/calfit-demo/reset_operator.py
+f443d0940eb5ebfb02ccc422449f85b0e7c298cc05ddbc8270f2867609c9b061  /opt/calfit-demo/reset_preflight.py
+1e629e4f3b293774737af3b40d92ae016d22961c0dd84c47dc6f5a55b8875caa  /opt/calfit-demo/dataset.py
+3066ea861dcebb985834d79340925f4737fd1e80c8892bc7fdaccaf4fed9d9fe  /opt/calfit-demo/safety.py
+6b0926ffb8139589ff34e9bfa800eb4446cb192d8ccbdf3af63cf73eba15f5b6  /opt/calfit-demo/schema-contract.json
+ac87112ed0711acf04953d9ec6423802ccd469b597e590bcc482fd729c65365f  /opt/calfit-demo/requirements.txt
+5065a5d8ac536691f444c2964cd4a14d23dfae93e225180402af759b656c499e  /usr/local/sbin/calfit-demo-reset
+7146c53579dfbd67642d614a278dac157f13c91c11b7dddefd217eb91b10ff36  /etc/systemd/system/calfit-demo-reset.service
+f51093796505a54c5199240d75322b787908cf9ecff085b64abd68633a8fbdf5  /etc/systemd/system/calfit-demo-reset.timer
+58c23eeb97f9c89e1bdf0be72277ec3b04be2ca0917618b18f34ee1535c3939a  /etc/systemd/system/cloudflared.service.d/10-calfit-demo-reset-guard.conf
+58c23eeb97f9c89e1bdf0be72277ec3b04be2ca0917618b18f34ee1535c3939a  /etc/systemd/system/calfit-deploy.timer.d/10-calfit-demo-reset-guard.conf
+58c23eeb97f9c89e1bdf0be72277ec3b04be2ca0917618b18f34ee1535c3939a  /etc/systemd/system/calfit-deploy.service.d/10-calfit-demo-reset-guard.conf
+58c23eeb97f9c89e1bdf0be72277ec3b04be2ca0917618b18f34ee1535c3939a  /etc/systemd/system/calfit-backup.timer.d/10-calfit-demo-reset-guard.conf
+EOF
   sudo systemd-analyze verify \
     /etc/systemd/system/calfit-demo-reset.service \
     /etc/systemd/system/calfit-demo-reset.timer \

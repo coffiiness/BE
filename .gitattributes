@@ -1,2 +1,16 @@
 .githooks/** linguist-vendored
 gradlew linguist-vendored
+deploy/oracle/**/*.py text eol=lf
+deploy/oracle/**/*.sh text eol=lf
+deploy/oracle/**/*.service text eol=lf
+deploy/oracle/**/*.timer text eol=lf
+deploy/oracle/**/*.conf text eol=lf
+deploy/oracle/**/*.json text eol=lf
+deploy/oracle/**/*.md text eol=lf
+deploy/oracle/**/*.txt text eol=lf
+deploy/oracle/**/*.sql text eol=lf
+deploy/oracle/**/*.xml text eol=lf
+deploy/oracle/**/*.java text eol=lf
+deploy/oracle/**/Dockerfile text eol=lf
+deploy/oracle/**/Dockerfile.dockerignore text eol=lf
+deploy/oracle/**/.gitignore text eol=lf
