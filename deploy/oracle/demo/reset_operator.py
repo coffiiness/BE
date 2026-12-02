@@ -75,9 +75,64 @@ def maintenance_proof(args):
                 deployment_lock=True, backup_lock=True)
 
 
+def resolve_password_path(args):
+    non_interactive = bool(getattr(args, "non_interactive", False))
+    pw_file = getattr(args, "db_password_file", None)
+    pw_cred = getattr(args, "db_password_credential", None)
+    if not non_interactive:
+        if pw_file or pw_cred:
+            raise RuntimeError("비밀번호 파일/자격증명 옵션은 --non-interactive와 함께 사용해야 합니다.")
+        return None
+    if bool(pw_file) == bool(pw_cred):
+        raise RuntimeError("--non-interactive에는 --db-password-file 또는 --db-password-credential 중 하나가 필요합니다.")
+    if "DEMO_DB_PASSWORD" in os.environ:
+        raise RuntimeError("비대화형 모드에서는 DEMO_DB_PASSWORD 환경변수를 사용할 수 없습니다.")
+    if pw_cred:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", pw_cred):
+            raise RuntimeError("잘못된 systemd credential 이름입니다.")
+        cred_dir = os.environ.get("CREDENTIALS_DIRECTORY", "")
+        if not cred_dir:
+            raise RuntimeError("CREDENTIALS_DIRECTORY 환경변수가 설정되지 않았습니다.")
+        base = Path(cred_dir)
+        if not base.is_absolute() or base.is_symlink() or not base.is_dir():
+            raise RuntimeError("CREDENTIALS_DIRECTORY가 유효한 디렉터리가 아닙니다.")
+        path = base / pw_cred
+    else:
+        path = Path(pw_file)
+        if not path.is_absolute():
+            raise RuntimeError("--db-password-file은 절대 경로여야 합니다.")
+    if path.is_symlink() or not path.is_file():
+        raise RuntimeError("DB 비밀번호 자격증명 파일이 없거나 심볼릭 링크입니다.")
+    if os.name != "nt":
+        mode = path.stat().st_mode
+        if mode & 0o027:
+            raise RuntimeError("DB 비밀번호 자격증명 파일 권한이 너무 넓습니다(그룹 쓰기/기타 접근 금지).")
+    return path
+
+
+def read_password_bytes(path):
+    if path.is_symlink() or not path.is_file():
+        raise RuntimeError("DB 비밀번호 자격증명 파일이 없거나 심볼릭 링크입니다.")
+    if os.name != "nt":
+        mode = path.stat().st_mode
+        if mode & 0o027:
+            raise RuntimeError("DB 비밀번호 자격증명 파일 권한이 너무 넓습니다.")
+    raw = path.read_bytes()
+    if len(raw) > 4096:
+        raise RuntimeError("DB 비밀번호 자격증명 파일 크기가 비정상입니다.")
+    if raw.endswith(b"\r\n"):
+        raw = raw[:-2]
+    elif raw.endswith(b"\n"):
+        raw = raw[:-1]
+    if not raw or len(raw) > 512 or b"\n" in raw or b"\r" in raw or b"\x00" in raw:
+        raise RuntimeError("DB 비밀번호 자격증명 형식이 잘못되었습니다.")
+    return bytearray(raw)
+
+
 def run(args):
     # fork한 독립 감독 프로세스가 같은 open-file-description을 유지한다. LOCK_UN을 호출하지 않는다.
     import fcntl
+    resolve_password_path(args)
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", args.helper_image):
         raise RuntimeError("helper 이미지의 검증된 sha256 ID가 필요합니다.")
     source, state, backups, root = (Path(v).resolve() for v in
@@ -102,23 +157,27 @@ def run(args):
 
 
 def helper_command(args, source, state, backups, temporary, name, operation):
+    non_interactive = bool(getattr(args, "non_interactive", False))
     command = ["docker", "create", "--name", name, "--label", "calfit.demo.reset.operation=" + operation,
-               "-it", "--pull=never", "--platform", "linux/arm64",
+               "-i" if non_interactive else "-it", "--pull=never", "--platform", "linux/arm64",
                "--network", "container:" + args.mysql_container, "--user", f"{os.getuid()}:{os.getgid()}",
                "--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,size=64m", "--cap-drop", "ALL",
                "--security-opt", "no-new-privileges", "--pids-limit", "128"]
     for host, guest, readonly in [(source, "/demo", True), (state, "/state", False),
                                  (backups, "/backup", True), (Path(temporary), "/guard", True)]:
         command += ["--mount", f"type=bind,source={host},target={guest}" + (",readonly" if readonly else "")]
-    for key, value in dict(DEMO_DB_HOST="127.0.0.1", DEMO_DB_PORT="3306", DEMO_DB_USER=args.db_user,
-                           DEMO_DB_NAME=args.expected_db_name, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1").items():
+    env_vars = dict(DEMO_DB_HOST="127.0.0.1", DEMO_DB_PORT="3306", DEMO_DB_USER=args.db_user,
+                    DEMO_DB_NAME=args.expected_db_name, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
+    if non_interactive:
+        env_vars["DEMO_DB_PASSWORD_STDIN"] = "1"
+    for key, value in env_vars.items():
         command += ["-e", key + "=" + value]
     command += [args.helper_image, "python", "/demo/demo.py", "reset", "--state-dir", "/state",
                 "--expected-server-uuid", args.expected_server_uuid, "--expected-db-name", args.expected_db_name,
                 "--maintenance-file", "/guard/maintenance.json", "--backup-receipt", "/backup/" + args.backup_receipt]
-    for name in ("as_of", "confirm_workspace", "approve_reset"):
-        if getattr(args, name):
-            command += ["--" + name.replace("_", "-"), getattr(args, name)]
+    for opt in ("as_of", "confirm_workspace", "approve_reset"):
+        if getattr(args, opt):
+            command += ["--" + opt.replace("_", "-"), getattr(args, opt)]
     command += ["--apply" if args.apply else "--dry-run"]
     if args.recover:
         command.append("--recover")
@@ -178,7 +237,25 @@ def supervise(args, source, state, backups, proof, operation):
             proof_path.write_text(json.dumps(fresh), encoding="utf-8")
             os.chmod(proof_path, 0o600)
             checked(helper_command(args, source, state, backups, temporary, name, operation))
-            code = subprocess.run(["docker", "start", "--attach", "--interactive", name], check=False).returncode
+            if bool(getattr(args, "non_interactive", False)):
+                secret_buf = None
+                payload = None
+                try:
+                    secret_path = resolve_password_path(args)
+                    secret_buf = read_password_bytes(secret_path)
+                    payload = bytes(secret_buf) + b"\n"
+                    code = subprocess.run(
+                        ["docker", "start", "--attach", "--interactive", name],
+                        input=payload,
+                        check=False,
+                    ).returncode
+                finally:
+                    if secret_buf is not None:
+                        for idx in range(len(secret_buf)):
+                            secret_buf[idx] = 0
+                    payload = None
+            else:
+                code = subprocess.run(["docker", "start", "--attach", "--interactive", name], check=False).returncode
         except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError):
             print("감독: Helper 실행 오류. 실제 종료를 확인합니다.", file=sys.stderr, flush=True)
         finally:
@@ -223,6 +300,11 @@ def parser():
     for name in ("as-of", "confirm-workspace", "approve-reset"):
         result.add_argument("--" + name)
     result.add_argument("--recover", action="store_true")
+    result.add_argument("--non-interactive", action="store_true",
+                        help="TTY 없이 systemd 등에서 비대화형으로 실행 (-i stdin 자격증명 전달)")
+    secret_group = result.add_mutually_exclusive_group()
+    secret_group.add_argument("--db-password-file", help="비대화형 DB 비밀번호 파일 절대 경로")
+    secret_group.add_argument("--db-password-credential", help="CREDENTIALS_DIRECTORY 안의 systemd 자격증명 이름")
     return result
 
 

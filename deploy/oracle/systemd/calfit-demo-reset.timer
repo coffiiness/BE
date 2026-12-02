@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily CalFit demo workspace automated reset timer (04:45 KST)
+
+[Timer]
+OnCalendar=*-*-* 04:45:00 Asia/Seoul
+AccuracySec=1s
+RandomizedDelaySec=0
+Persistent=false
+Unit=calfit-demo-reset.service
+
+[Install]
+WantedBy=timers.target
