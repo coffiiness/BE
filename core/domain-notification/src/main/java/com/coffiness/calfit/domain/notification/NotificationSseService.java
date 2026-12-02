@@ -32,6 +32,10 @@ public class NotificationSseService {
     abuseProtection.streamAttempt();
     String key = tenantId + ":" + userId;
     String session = abuseProtection.session(key);
+    // 새로고침된 페이지의 기존 스트림 종료는 다음 쓰기(heartbeat) 시점에야 감지.
+    // 한도 검사 전 해당 계정 스트림을 점검해 이미 닫힌 연결의 슬롯을 즉시 반환.
+    // 살아 있는 연결은 교체 대상 아님.
+    if (atAccountOrSessionLimit(key, session)) probe(key);
     SseEmitter emitter = new SseEmitter(DEFAULT_TIMEOUT_MILLIS);
     Connection connection = new Connection(key, session, emitter);
     synchronized (emitters) {
@@ -83,6 +87,24 @@ public class NotificationSseService {
     snapshot().forEach(connection -> send(connection, "heartbeat", Map.of("event", "heartbeat")));
   }
 
+  private boolean atAccountOrSessionLimit(String key, String session) {
+    synchronized (emitters) {
+      List<Connection> current = emitters.getOrDefault(key, List.of());
+      return current.size() >= properties.getSsePerAccount()
+          || current.stream().filter(value -> value.session().equals(session)).count()
+              >= properties.getSsePerSession();
+    }
+  }
+
+  private void probe(String key) {
+    List<Connection> current;
+    synchronized (emitters) {
+      current = List.copyOf(emitters.getOrDefault(key, List.of()));
+    }
+    // 정기 heartbeat와 동일한 이벤트 전송. 쓰기 실패 시 해당 연결 제거.
+    current.forEach(connection -> send(connection, "heartbeat", Map.of("event", "heartbeat")));
+  }
+
   private List<Connection> snapshot() {
     synchronized (emitters) {
       return emitters.values().stream().flatMap(List::stream).toList();
@@ -94,7 +116,16 @@ public class NotificationSseService {
       connection.emitter().send(SseEmitter.event().name(eventName).data(payload));
     } catch (IOException | IllegalStateException exception) {
       remove(connection);
-      connection.emitter().complete();
+      completeQuietly(connection.emitter());
+    }
+  }
+
+  private static void completeQuietly(SseEmitter emitter) {
+    try {
+      emitter.complete();
+    } catch (IllegalStateException alreadyFinished) {
+      // 컨테이너가 이미 종료한 비동기 요청(클라이언트 이탈). 슬롯은 반환 완료 상태.
+      // 무관한 호출자(새 구독자, heartbeat 루프)로의 예외 전파 차단.
     }
   }
 
