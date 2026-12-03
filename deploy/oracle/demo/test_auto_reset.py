@@ -301,31 +301,64 @@ class BackupVerificationTests(unittest.TestCase):
         ])
 
     def run_case(self, *, start_rc=0, show_props=None, journal_text=None, create_kwargs=None,
-                 be_offset_sec=-10, lock_held=False):
+                 be_offset_sec=-10, lock_held=False, dbus_exit_usec=None, dbus_exit_payload=None,
+                 dbus_get_unit_rc=0, dbus_inv_before=None, dbus_inv_after=None, dbus_invalid_json=False):
         base_name = "calfit_20261203_044601.sql.gz"
         inv_id = "b" * 32
-        now_usec = int(datetime.now(timezone.utc).timestamp() * 1_000_000)
+        now_dt = datetime.now(timezone.utc)
+        now_usec = int(now_dt.timestamp() * 1_000_000)
+        exit_usec = now_usec if dbus_exit_usec is None else dbus_exit_usec
         props = {
             "ActiveState": "inactive", "SubState": "dead", "Result": "success",
             "ExecMainCode": "1", "ExecMainStatus": "0",
-            "ExecMainExitTimestampUSec": str(now_usec), "InvocationID": inv_id,
+            "ExecMainExitTimestamp": now_dt.astimezone(SEOUL).strftime("%a %Y-%m-%d %H:%M:%S KST"),
+            "InvocationID": inv_id,
         }
         if show_props:
             props.update(show_props)
+
+        unit_path = "/org/freedesktop/systemd1/unit/calfit_2dbackup_2eservice"
+        inv_reads = {"count": 0}
+
+        def fake_systemd_show(unit, requested_props):
+            self.assertNotIn("ExecMainExitTimestampUSec", requested_props)
+            return {k: props[k] for k in requested_props if k in props}
 
         def fake_run_cmd(cmd, **kwargs):
             if cmd[:2] == ["systemctl", "start"]:
                 if start_rc == 0:
                     self.create_backup_files(base_name, **(create_kwargs or {}))
                 return subprocess.CompletedProcess(cmd, start_rc, b"", b"")
+            if cmd[0] == "busctl":
+                if "GetUnit" in cmd:
+                    if dbus_get_unit_rc != 0:
+                        return subprocess.CompletedProcess(cmd, dbus_get_unit_rc, b"", b"Unit not loaded")
+                    if dbus_invalid_json:
+                        return subprocess.CompletedProcess(cmd, 0, b"not-json", b"")
+                    return subprocess.CompletedProcess(cmd, 0, json.dumps({"type": "o", "data": [unit_path]}).encode(), b"")
+                if cmd[-1] == "InvocationID":
+                    inv_reads["count"] += 1
+                    chosen = inv_id
+                    if inv_reads["count"] == 1 and dbus_inv_before is not None:
+                        chosen = dbus_inv_before
+                    elif inv_reads["count"] >= 2 and dbus_inv_after is not None:
+                        chosen = dbus_inv_after
+                    return subprocess.CompletedProcess(
+                        cmd, 0, json.dumps({"type": "ay", "data": list(bytes.fromhex(chosen))}).encode(), b"",
+                    )
+                if cmd[-1] == "ExecMainExitTimestamp":
+                    if dbus_invalid_json:
+                        return subprocess.CompletedProcess(cmd, 0, b"{invalid", b"")
+                    payload = {"type": "t", "data": exit_usec} if dbus_exit_payload is None else dbus_exit_payload
+                    return subprocess.CompletedProcess(cmd, 0, json.dumps(payload).encode(), b"")
             if cmd[0] == "journalctl":
                 text = self.good_journal(base_name) if journal_text is None else journal_text
                 return subprocess.CompletedProcess(cmd, 0, text.encode(), b"")
             raise AssertionError(f"Unexpected cmd: {cmd}")
 
-        be_finished = datetime.now(timezone.utc) + timedelta(seconds=be_offset_sec)
+        be_finished = now_dt + timedelta(seconds=be_offset_sec)
         with patch.object(reset_auto, "run_cmd", side_effect=fake_run_cmd), \
-                patch.object(reset_auto, "systemd_show", return_value=props), \
+                patch.object(reset_auto, "systemd_show", side_effect=fake_systemd_show), \
                 patch.object(reset_auto, "check_flock_free", return_value=not lock_held):
             return reset_auto.run_and_verify_backup(self.args, be_finished, "20261203T044600-abcd1234")
 
@@ -370,6 +403,26 @@ class BackupVerificationTests(unittest.TestCase):
             ("stale_backup_before_be_stop", dict(
                 create_kwargs={"mtime": (datetime.now(timezone.utc) - timedelta(minutes=5)).timestamp()},
                 be_offset_sec=-5,
+            )),
+            ("missing_show_exit_timestamp", dict(show_props={"ExecMainExitTimestamp": ""})),
+            ("na_show_exit_timestamp", dict(show_props={"ExecMainExitTimestamp": "n/a"})),
+            ("dbus_get_unit_failed", dict(dbus_get_unit_rc=1)),
+            ("dbus_invalid_json", dict(dbus_invalid_json=True)),
+            ("dbus_exit_timestamp_zero", dict(dbus_exit_usec=0)),
+            ("dbus_exit_timestamp_bad_type", dict(dbus_exit_payload={"type": "s", "data": "123456"})),
+            ("dbus_invocation_id_mismatch_before", dict(dbus_inv_before="c" * 32)),
+            ("dbus_invocation_id_mismatch_after", dict(dbus_inv_after="d" * 32)),
+            ("past_service_exit_timestamp", dict(
+                dbus_exit_usec=int((datetime.now(timezone.utc) - timedelta(minutes=2)).timestamp() * 1_000_000),
+                be_offset_sec=-10,
+            )),
+            ("future_service_exit_timestamp", dict(
+                dbus_exit_usec=int((datetime.now(timezone.utc) + timedelta(minutes=2)).timestamp() * 1_000_000),
+            )),
+            ("expired_backup_over_30_minutes", dict(
+                dbus_exit_usec=int((datetime.now(timezone.utc) - timedelta(minutes=35)).timestamp() * 1_000_000),
+                create_kwargs={"mtime": (datetime.now(timezone.utc) - timedelta(minutes=35)).timestamp()},
+                be_offset_sec=-40 * 60,
             )),
         ]
         for label, kwargs in cases:
