@@ -163,7 +163,7 @@ tar -xzf calfit-auto-reset-staging.tar.gz --strip-components=3 -C /tmp/calfit-au
 e6708255226db36a180561453a3475fcd33ac291bdcff6ff38a7a07439083243  /tmp/calfit-auto-reset-staging/demo/reset.py
 ca327551d15351a4e1bfdec01cd2ef85aca7fa1bdedd9bbfb59a568bfca11434  /tmp/calfit-auto-reset-staging/demo/reset_operator.py
 f443d0940eb5ebfb02ccc422449f85b0e7c298cc05ddbc8270f2867609c9b061  /tmp/calfit-auto-reset-staging/demo/reset_preflight.py
-5065a5d8ac536691f444c2964cd4a14d23dfae93e225180402af759b656c499e  /tmp/calfit-auto-reset-staging/demo/reset_auto.py
+9d013e973b09172954cc2f8c59b64f07e519b1912efd737b15d328393a7d864a  /tmp/calfit-auto-reset-staging/demo/reset_auto.py
 1e629e4f3b293774737af3b40d92ae016d22961c0dd84c47dc6f5a55b8875caa  /tmp/calfit-auto-reset-staging/demo/dataset.py
 3066ea861dcebb985834d79340925f4737fd1e80c8892bc7fdaccaf4fed9d9fe  /tmp/calfit-auto-reset-staging/demo/safety.py
 6b0926ffb8139589ff34e9bfa800eb4446cb192d8ccbdf3af63cf73eba15f5b6  /tmp/calfit-auto-reset-staging/demo/schema-contract.json
@@ -229,7 +229,7 @@ f443d0940eb5ebfb02ccc422449f85b0e7c298cc05ddbc8270f2867609c9b061  /opt/calfit-de
 3066ea861dcebb985834d79340925f4737fd1e80c8892bc7fdaccaf4fed9d9fe  /opt/calfit-demo/safety.py
 6b0926ffb8139589ff34e9bfa800eb4446cb192d8ccbdf3af63cf73eba15f5b6  /opt/calfit-demo/schema-contract.json
 ac87112ed0711acf04953d9ec6423802ccd469b597e590bcc482fd729c65365f  /opt/calfit-demo/requirements.txt
-5065a5d8ac536691f444c2964cd4a14d23dfae93e225180402af759b656c499e  /usr/local/sbin/calfit-demo-reset
+9d013e973b09172954cc2f8c59b64f07e519b1912efd737b15d328393a7d864a  /usr/local/sbin/calfit-demo-reset
 7146c53579dfbd67642d614a278dac157f13c91c11b7dddefd217eb91b10ff36  /etc/systemd/system/calfit-demo-reset.service
 f51093796505a54c5199240d75322b787908cf9ecff085b64abd68633a8fbdf5  /etc/systemd/system/calfit-demo-reset.timer
 58c23eeb97f9c89e1bdf0be72277ec3b04be2ca0917618b18f34ee1535c3939a  /etc/systemd/system/cloudflared.service.d/10-calfit-demo-reset-guard.conf
