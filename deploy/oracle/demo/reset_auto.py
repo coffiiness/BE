@@ -129,6 +129,92 @@ def systemd_show(unit, properties):
     return out
 
 
+def _busctl_json(bus_args, *cmd_args):
+    res = run_cmd(["busctl", *bus_args, "--json=short", *cmd_args], timeout=30, check=False)
+    if res.returncode != 0:
+        err = res.stderr.decode("utf-8", errors="replace").strip()
+        raise OrchestratorError("BACKUP_FAILED", f"busctl D-Bus 조회 실패: {err or f'exit={res.returncode}'}")
+    try:
+        payload = json.loads(res.stdout.decode("utf-8", errors="replace"))
+    except ValueError as error:
+        raise OrchestratorError("BACKUP_FAILED", "busctl JSON 출력 파싱에 실패했습니다.") from error
+    if not isinstance(payload, dict):
+        raise OrchestratorError("BACKUP_FAILED", "busctl JSON 출력 형식이 잘못되었습니다.")
+    return payload
+
+
+def _parse_dbus_invocation_id(payload):
+    if payload.get("type") != "ay":
+        raise OrchestratorError("BACKUP_FAILED", "D-Bus InvocationID 속성 형식이 잘못되었습니다.")
+    raw = payload.get("data")
+    if (not isinstance(raw, list) or len(raw) != 16 or
+            any(not isinstance(b, int) or isinstance(b, bool) or not (0 <= b <= 255) for b in raw)):
+        raise OrchestratorError("BACKUP_FAILED", "D-Bus InvocationID 바이트 배열이 유효하지 않습니다.")
+    return bytes(raw).hex()
+
+
+def systemd_service_exit_timestamp_usec(unit, expected_invocation_id, *, bus_args=()):
+    """systemd D-Bus GetUnit으로 unit object path를 확인하고, 동일 InvocationID의 ExecMainExitTimestamp(usec)를 조회한다."""
+    if not re.fullmatch(r"[A-Za-z0-9_.@-]+\.service", unit):
+        raise OrchestratorError("CONFIG_INVALID", f"잘못된 systemd service 이름: {unit}")
+    if not re.fullmatch(r"[0-9a-f]{32}", expected_invocation_id):
+        raise OrchestratorError("BACKUP_FAILED", "유효한 InvocationID 형식이 아닙니다.")
+    unit_res = _busctl_json(
+        bus_args,
+        "call",
+        "org.freedesktop.systemd1",
+        "/org/freedesktop/systemd1",
+        "org.freedesktop.systemd1.Manager",
+        "GetUnit",
+        "s",
+        unit,
+    )
+    unit_data = unit_res.get("data")
+    if (unit_res.get("type") != "o" or not isinstance(unit_data, list) or len(unit_data) != 1 or
+            not isinstance(unit_data[0], str) or not unit_data[0].startswith("/org/freedesktop/systemd1/unit/")):
+        raise OrchestratorError("BACKUP_FAILED", f"D-Bus GetUnit으로 unit object path를 확인할 수 없습니다: {unit}")
+    unit_path = unit_data[0]
+
+    inv_before = _parse_dbus_invocation_id(
+        _busctl_json(
+            bus_args,
+            "get-property",
+            "org.freedesktop.systemd1",
+            unit_path,
+            "org.freedesktop.systemd1.Unit",
+            "InvocationID",
+        )
+    )
+    if inv_before != expected_invocation_id:
+        raise OrchestratorError("BACKUP_FAILED", "백업 서비스 D-Bus InvocationID가 실행 기록과 일치하지 않습니다.")
+
+    ts_res = _busctl_json(
+        bus_args,
+        "get-property",
+        "org.freedesktop.systemd1",
+        unit_path,
+        "org.freedesktop.systemd1.Service",
+        "ExecMainExitTimestamp",
+    )
+    ts_val = ts_res.get("data")
+    if ts_res.get("type") != "t" or not isinstance(ts_val, int) or isinstance(ts_val, bool) or ts_val <= 0:
+        raise OrchestratorError("BACKUP_FAILED", "백업 서비스 완료 시각(ExecMainExitTimestamp)을 확인할 수 없습니다.")
+
+    inv_after = _parse_dbus_invocation_id(
+        _busctl_json(
+            bus_args,
+            "get-property",
+            "org.freedesktop.systemd1",
+            unit_path,
+            "org.freedesktop.systemd1.Unit",
+            "InvocationID",
+        )
+    )
+    if inv_after != expected_invocation_id:
+        raise OrchestratorError("BACKUP_FAILED", "완료 시각 조회 중 백업 서비스 InvocationID가 변경되었습니다.")
+    return ts_val
+
+
 def parse_iso_utc(text):
     value = datetime.fromisoformat(text.replace("Z", "+00:00"))
     if value.tzinfo is None:
@@ -406,7 +492,7 @@ def run_and_verify_backup(args, be_finished_at, run_id):
         raise OrchestratorError("BACKUP_FAILED", f"{args.backup_service} 실행 실패 (exit={res.returncode})")
     props = systemd_show(args.backup_service, [
         "ActiveState", "SubState", "Result", "ExecMainCode",
-        "ExecMainStatus", "ExecMainExitTimestampUSec", "InvocationID",
+        "ExecMainStatus", "ExecMainExitTimestamp", "InvocationID",
     ])
     if props.get("ActiveState") != "inactive" or props.get("Result") != "success" or props.get("ExecMainStatus") != "0":
         raise OrchestratorError(
@@ -419,6 +505,10 @@ def run_and_verify_backup(args, be_finished_at, run_id):
     invocation_id = props.get("InvocationID", "").strip()
     if not invocation_id or not re.fullmatch(r"[0-9a-f]{32}", invocation_id):
         raise OrchestratorError("BACKUP_FAILED", "백업 서비스의 InvocationID를 확인할 수 없습니다.")
+    show_exit_ts = props.get("ExecMainExitTimestamp", "").strip()
+    if not show_exit_ts or show_exit_ts.lower() == "n/a":
+        raise OrchestratorError("BACKUP_FAILED", "백업 서비스 완료 시각(ExecMainExitTimestamp)이 비어 있습니다.")
+    exit_usec = systemd_service_exit_timestamp_usec(args.backup_service, invocation_id)
     j_res = run_cmd(
         ["journalctl", f"_SYSTEMD_INVOCATION_ID={invocation_id}", "--output=cat", "--no-pager"],
         timeout=30,
@@ -480,10 +570,10 @@ def run_and_verify_backup(args, be_finished_at, run_id):
         raise OrchestratorError("BACKUP_FAILED", "암호화 백업 파일이 올바른 age 헤더가 아닙니다.")
 
     now = utc_now()
-    exit_usec_raw = props.get("ExecMainExitTimestampUSec", "0").strip()
-    if not exit_usec_raw.isdigit() or int(exit_usec_raw) <= 0:
-        raise OrchestratorError("BACKUP_FAILED", "백업 서비스 완료 시각(ExecMainExitTimestampUSec)을 확인할 수 없습니다.")
-    service_exit_at = datetime.fromtimestamp(int(exit_usec_raw) / 1_000_000, tz=timezone.utc)
+    try:
+        service_exit_at = datetime.fromtimestamp(exit_usec / 1_000_000, tz=timezone.utc)
+    except (OverflowError, OSError, ValueError) as error:
+        raise OrchestratorError("BACKUP_FAILED", "백업 서비스 완료 시각(ExecMainExitTimestamp)을 변환할 수 없습니다.") from error
     age_mtime = datetime.fromtimestamp(age_path.stat().st_mtime, tz=timezone.utc)
     r2_mtime = datetime.fromtimestamp(r2_path.stat().st_mtime, tz=timezone.utc)
     completed_at = min(now, max(service_exit_at, age_mtime, r2_mtime))
